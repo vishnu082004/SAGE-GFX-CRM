@@ -1,0 +1,231 @@
+/* =========================================================================
+   SAGE brand tokens
+   Brand: SAGE Blue #3F7ED1, SAGE Purple #C07DF4, Black.
+   Every colour in the UI comes from these variables, so light and dark stay
+   in step. The theme is chosen by <html data-theme="light|dark">, set before
+   first paint by index.html and kept in sync by ThemeContext.
+   ========================================================================= */
+
+:root {
+  --sage-blue: #3f7ed1;
+  --sage-purple: #c07df4;
+  --sage-black: #0b0b0f;
+  --sage-gradient: linear-gradient(135deg, #3f7ed1 0%, #c07df4 100%);
+
+  /* surfaces */
+  --color-bg: #f4f6fa;
+  --color-surface: #ffffff;
+  --color-surface-2: #f8f9fc;
+  --color-surface-hover: #f1f4fa;
+  --color-border: #e2e6ee;
+  --color-border-strong: #c9cfdb;
+
+  /* text */
+  --color-text: #0b0b0f;
+  --color-text-muted: #5b6272;
+  --color-text-subtle: #687080;
+
+  /* brand roles. Solid fills are a shade deeper than the brand blue so white
+     button text keeps AA contrast; the brand blue is used for accents. */
+  --color-primary: #3f7ed1;
+  --color-primary-solid: #3470c2;
+  --color-primary-solid-hover: #2b62ad;
+  --color-primary-text: #2d68b8;
+  --color-primary-soft: rgba(63, 126, 209, 0.12);
+  --color-accent: #c07df4;
+  --color-accent-text: #8b45c7;
+  --color-accent-soft: rgba(192, 125, 244, 0.16);
+  --color-on-primary: #ffffff;
+
+  /* status */
+  --color-danger: #bd3029;
+  --color-danger-solid: #c8372f;
+  --color-danger-solid-hover: #ad2d26;
+  --color-danger-soft: rgba(200, 55, 47, 0.09);
+  --color-danger-border: rgba(200, 55, 47, 0.35);
+  --color-success: #1f7a3a;
+  --color-success-soft: rgba(31, 122, 58, 0.1);
+  --color-success-border: rgba(31, 122, 58, 0.3);
+  --color-warning: #a35a00;
+  --color-warning-soft: rgba(217, 119, 6, 0.12);
+  --color-warning-border: rgba(217, 119, 6, 0.38);
+  --color-info: var(--color-primary-text);
+  --color-info-soft: var(--color-primary-soft);
+  --color-info-border: rgba(63, 126, 209, 0.32);
+  --color-neutral-soft: rgba(107, 114, 128, 0.14);
+
+  /* sidebar: black in both themes */
+  --sidebar-bg: #0b0b0f;
+  --sidebar-border: #1d1f27;
+  --sidebar-text: #d5d8e0;
+  --sidebar-muted: #8a90a0;
+  --sidebar-hover: rgba(255, 255, 255, 0.06);
+  --sidebar-active-bg: rgba(63, 126, 209, 0.2);
+  --sidebar-active-text: #ffffff;
+  --sidebar-input-bg: #16181f;
+  --sidebar-input-border: #262933;
+
+  /* elevation, shape, focus */
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --shadow-sm: 0 1px 2px rgba(11, 11, 15, 0.06);
+  --shadow-md: 0 4px 16px rgba(11, 11, 15, 0.08);
+  --shadow-lg: 0 18px 48px rgba(11, 11, 15, 0.18);
+  --focus-ring: 0 0 0 3px rgba(63, 126, 209, 0.35);
+  --backdrop: rgba(11, 11, 15, 0.5);
+
+  /* type */
+  --font-sans: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+
+  --sidebar-width: 248px;
+  --page-pad: 32px;
+
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  --color-bg: #0e0f13;
+  --color-surface: #15171d;
+  --color-surface-2: #1a1d24;
+  --color-surface-hover: #1f232b;
+  --color-border: #272b35;
+  --color-border-strong: #3a3f4b;
+
+  --color-text: #eceef3;
+  --color-text-muted: #a1a8b5;
+  --color-text-subtle: #838a98;
+
+  --color-primary: #5a93e0;
+  --color-primary-solid: #3470c2;
+  --color-primary-solid-hover: #3f7ed1;
+  --color-primary-text: #7eaaeb;
+  --color-primary-soft: rgba(90, 147, 224, 0.16);
+  --color-accent: #c07df4;
+  --color-accent-text: #d3a6f8;
+  --color-accent-soft: rgba(192, 125, 244, 0.18);
+
+  --color-danger: #f08a82;
+  --color-danger-solid: #c8372f;
+  --color-danger-solid-hover: #dc4a41;
+  --color-danger-soft: rgba(240, 138, 130, 0.12);
+  --color-danger-border: rgba(240, 138, 130, 0.35);
+  --color-success: #6fcf8a;
+  --color-success-soft: rgba(111, 207, 138, 0.12);
+  --color-success-border: rgba(111, 207, 138, 0.3);
+  --color-warning: #f4b860;
+  --color-warning-soft: rgba(244, 184, 96, 0.12);
+  --color-warning-border: rgba(244, 184, 96, 0.35);
+  --color-info-border: rgba(90, 147, 224, 0.35);
+  --color-neutral-soft: rgba(161, 168, 181, 0.14);
+
+  --sidebar-bg: #08080b;
+  --sidebar-border: #1c1e25;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 20px 50px rgba(0, 0, 0, 0.55);
+  --focus-ring: 0 0 0 3px rgba(90, 147, 224, 0.45);
+  --backdrop: rgba(0, 0, 0, 0.62);
+
+  color-scheme: dark;
+}
+
+@media (max-width: 1023px) {
+  :root { --page-pad: 24px; }
+}
+@media (max-width: 480px) {
+  :root { --page-pad: 16px; }
+}
+
+/* --- base --- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  margin: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  line-height: 1.5;
+  background: var(--color-bg);
+  color: var(--color-text);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: 'cv11', 'ss01';
+  overflow-x: hidden;
+}
+
+h1, h2, h3, h4 {
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--color-text);
+}
+h1 { font-size: 24px; font-weight: 700; }
+h2 { font-size: 18px; font-weight: 650; }
+h3 { font-size: 15px; font-weight: 650; }
+
+a { color: var(--color-primary-text); }
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--color-primary-solid);
+  width: 15px;
+  height: 15px;
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+::selection {
+  background: rgba(192, 125, 244, 0.3);
+}
+
+/* Numbers line up in tables and KPI cards. */
+.table td,
+.kpi-value,
+.stat-value,
+.pagination {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Small laptops: a slightly narrower sidebar leaves room for tables. */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  :root { --sidebar-width: 224px; --page-pad: 24px; }
+}

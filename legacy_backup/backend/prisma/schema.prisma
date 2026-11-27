@@ -1,0 +1,660 @@
+// SAGE CRM — Prisma schema
+// Phase 2: full MySQL data model, implemented from docs/architecture.md §3.
+//
+// Conventions used throughout:
+//   - Tables/columns are snake_case via @@map/@map; Prisma models stay PascalCase.
+//   - Business data is never cascade-deleted (onDelete: Restrict). Only rows that
+//     are meaningless without their parent — audit trails, join rows, comments —
+//     cascade. Optional "who did this" pointers use SetNull so history survives a
+//     user being removed.
+//   - Indexes mirror the actual dashboard/report query shapes, not every FK.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// ENUMS
+// ---------------------------------------------------------------------------
+
+enum UserStatus {
+  active
+  inactive
+}
+
+enum AttendanceSessionStatus {
+  open
+  closed
+  auto_closed
+}
+
+enum ClientStatus {
+  active
+  inactive
+  on_hold
+  completed
+}
+
+enum Priority {
+  low
+  medium
+  high
+  urgent
+}
+
+enum ProjectStatus {
+  not_started
+  in_progress
+  pending_approval
+  revision_required
+  completed
+  on_hold
+  cancelled
+}
+
+enum TaskStatus {
+  to_do
+  in_progress
+  waiting
+  pending_approval
+  revision_required
+  completed
+  cancelled
+}
+
+/// SMM workflow stage. Order follows the workflow:
+/// planning -> plan_review -> (plan_changes_requested -> plan_review)* -> plan_approved
+/// -> in_production -> smm_review -> final_review
+/// -> (revision_requested -> in_production -> ...)* -> approved -> published
+enum ContentStatus {
+  planning
+  plan_review
+  plan_changes_requested
+  plan_approved
+  in_production
+  smm_review
+  final_review
+  revision_requested
+  approved
+  published
+  cancelled
+}
+
+/// The client's latest decision, recorded by an employee (clients do not log in).
+enum ApprovalStatus {
+  not_sent
+  pending
+  approved
+  changes_requested
+}
+
+/// Which review a revision request came from.
+enum RevisionKind {
+  plan
+  final
+}
+
+enum RevisionStatus {
+  open
+  in_progress
+  completed
+}
+
+enum CommunicationType {
+  whatsapp
+  phone
+  email
+  meeting
+  other
+}
+
+enum NotificationType {
+  new_task
+  task_assigned
+  reassignment
+  deadline_approaching
+  overdue
+  approval_update
+  revision_request
+  production_task
+  task_completed
+}
+
+// ---------------------------------------------------------------------------
+// USERS, ROLES, DEPARTMENTS
+// ---------------------------------------------------------------------------
+
+model Role {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique @db.VarChar(50)
+  description String?  @db.VarChar(255)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  users User[]
+
+  @@map("roles")
+}
+
+model Department {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique @db.VarChar(100)
+  description String?  @db.VarChar(255)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  users    User[]
+  services Service[]
+  projects Project[]
+  tasks    Task[]
+
+  @@map("departments")
+}
+
+model User {
+  id           Int        @id @default(autoincrement())
+  employeeCode String?    @unique @map("employee_code") @db.VarChar(20)
+  name         String     @db.VarChar(100)
+  username     String     @unique @db.VarChar(50)
+  email        String     @unique @db.VarChar(150)
+  mobile       String?    @db.VarChar(20)
+  passwordHash String     @map("password_hash") @db.VarChar(255)
+  roleId       Int        @map("role_id")
+  departmentId Int?       @map("department_id")
+  designation  String?    @db.VarChar(100)
+  profileImage String?    @map("profile_image") @db.VarChar(255)
+  joiningDate  DateTime?  @map("joining_date") @db.Date
+  status       UserStatus @default(active)
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+
+  // Deleting a role or department must not silently orphan logins.
+  role       Role        @relation(fields: [roleId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  attendance         Attendance[]
+  projectsCreated    Project[]        @relation("ProjectCreatedBy")
+  projectMemberships ProjectMember[]
+  tasksAssigned      Task[]           @relation("TaskAssignee")
+  tasksCreated       Task[]           @relation("TaskCreatedBy")
+  taskComments       TaskComment[]
+  taskHistory        TaskHistory[]
+  contentAssigned    Content[]        @relation("ContentAssignedTo")
+  contentDesigning   Content[]        @relation("ContentDesigner")
+  contentHistory     ContentHistory[]
+  revisionsSubmitted Revision[]       @relation("RevisionSubmittedBy")
+  revisionsAssigned  Revision[]       @relation("RevisionAssignedTo")
+  communications     Communication[]
+  notifications      Notification[]
+  activityLogs       ActivityLog[]
+  credentialTokens   AccountCredentialToken[]
+
+  @@index([roleId], map: "idx_users_role")
+  @@index([departmentId], map: "idx_users_department")
+  @@index([status], map: "idx_users_status")
+  // Phase 19: Employees list and search default to name order.
+  @@index([name], map: "idx_users_name")
+  @@map("users")
+}
+
+enum CredentialTokenPurpose {
+  invitation
+  password_reset
+}
+
+/// Hashed, short-lived, single-use setup/reset credentials. Raw tokens are only
+/// returned once to the administrator who requested the link.
+model AccountCredentialToken {
+  id        Int                    @id @default(autoincrement())
+  userId    Int                    @map("user_id")
+  tokenHash String                 @unique @map("token_hash") @db.Char(64)
+  purpose   CredentialTokenPurpose
+  expiresAt DateTime               @map("expires_at")
+  consumedAt DateTime?             @map("consumed_at")
+  createdAt DateTime               @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([userId, purpose, expiresAt], map: "idx_credential_tokens_user_purpose_expiry")
+  @@map("account_credential_tokens")
+}
+
+// ---------------------------------------------------------------------------
+// ATTENDANCE
+// ---------------------------------------------------------------------------
+
+model Attendance {
+  id              Int                     @id @default(autoincrement())
+  userId          Int                     @map("user_id")
+  loginAt         DateTime                @map("login_at")
+  logoutAt        DateTime?               @map("logout_at")
+  // Computed on logout; null while the session is still open.
+  durationMinutes Int?                    @map("duration_minutes")
+  sessionStatus   AttendanceSessionStatus @default(open) @map("session_status")
+  // Denormalised day key so daily/monthly grouping never has to DATE() the timestamp.
+  workDate        DateTime                @map("work_date") @db.Date
+  notes           String?                 @db.Text
+  createdAt       DateTime                @default(now()) @map("created_at")
+  updatedAt       DateTime                @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([userId, workDate], map: "idx_attendance_user_date")
+  @@index([workDate], map: "idx_attendance_date")
+  @@index([sessionStatus], map: "idx_attendance_session_status")
+  @@map("attendance")
+}
+
+// ---------------------------------------------------------------------------
+// CLIENTS & SERVICES
+// ---------------------------------------------------------------------------
+
+model Client {
+  id            Int          @id @default(autoincrement())
+  clientCode    String?      @unique @map("client_code") @db.VarChar(20)
+  name          String       @db.VarChar(150)
+  contactPerson String?      @map("contact_person") @db.VarChar(100)
+  phone         String?      @db.VarChar(20)
+  email         String?      @db.VarChar(150)
+  address       String?      @db.Text
+  status        ClientStatus @default(active)
+  startDate     DateTime?    @map("start_date") @db.Date
+  notes         String?      @db.Text
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+
+  clientServices ClientService[]
+  projects       Project[]
+  tasks          Task[]
+  content        Content[]
+  communications Communication[]
+
+  @@index([status], map: "idx_clients_status")
+  @@index([name], map: "idx_clients_name")
+  @@map("clients")
+}
+
+model Service {
+  id           Int      @id @default(autoincrement())
+  name         String   @unique @db.VarChar(100)
+  departmentId Int?     @map("department_id")
+  description  String?  @db.VarChar(255)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  department     Department?     @relation(fields: [departmentId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  clientServices ClientService[]
+
+  @@index([departmentId], map: "idx_services_department")
+  @@map("services")
+}
+
+// Join table carries its own fields (start date, notes), so it is an explicit
+// model rather than an implicit Prisma m-n relation.
+model ClientService {
+  id        Int       @id @default(autoincrement())
+  clientId  Int       @map("client_id")
+  serviceId Int       @map("service_id")
+  startDate DateTime? @map("start_date") @db.Date
+  notes     String?   @db.Text
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  client  Client  @relation(fields: [clientId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([clientId, serviceId], map: "uq_client_service")
+  @@index([serviceId], map: "idx_client_services_service")
+  @@map("client_services")
+}
+
+// ---------------------------------------------------------------------------
+// PROJECTS
+// ---------------------------------------------------------------------------
+
+model Project {
+  id           Int           @id @default(autoincrement())
+  projectCode  String?       @unique @map("project_code") @db.VarChar(20)
+  clientId     Int           @map("client_id")
+  name         String        @db.VarChar(150)
+  departmentId Int?          @map("department_id")
+  startDate    DateTime?     @map("start_date") @db.Date
+  endDate      DateTime?     @map("end_date") @db.Date
+  priority     Priority      @default(medium)
+  status       ProjectStatus @default(not_started)
+  description  String?       @db.Text
+  notes        String?       @db.Text
+  createdById  Int?          @map("created_by")
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+  completedAt  DateTime?     @map("completed_at")
+
+  client     Client      @relation(fields: [clientId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  createdBy  User?       @relation("ProjectCreatedBy", fields: [createdById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  members        ProjectMember[]
+  tasks          Task[]
+  communications Communication[]
+
+  @@index([clientId], map: "idx_projects_client")
+  @@index([status], map: "idx_projects_status")
+  @@index([departmentId], map: "idx_projects_department")
+  @@index([createdById], map: "idx_projects_created_by")
+  @@index([endDate], map: "idx_projects_end_date")
+  // Phase 19: list default (newest) and global-search order (recently updated).
+  @@index([createdAt], map: "idx_projects_created_at")
+  @@index([updatedAt], map: "idx_projects_updated_at")
+  @@map("projects")
+}
+
+model ProjectMember {
+  id            Int      @id @default(autoincrement())
+  projectId     Int      @map("project_id")
+  userId        Int      @map("user_id")
+  roleInProject String?  @map("role_in_project") @db.VarChar(100)
+  assignedAt    DateTime @default(now()) @map("assigned_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@unique([projectId, userId], map: "uq_project_member")
+  @@index([userId], map: "idx_project_members_user")
+  @@map("project_members")
+}
+
+// ---------------------------------------------------------------------------
+// TASKS
+// ---------------------------------------------------------------------------
+
+model Task {
+  id           Int        @id @default(autoincrement())
+  taskCode     String?    @unique @map("task_code") @db.VarChar(20)
+  title        String     @db.VarChar(200)
+  clientId     Int?       @map("client_id")
+  projectId    Int?       @map("project_id")
+  departmentId Int?       @map("department_id")
+  assigneeId   Int?       @map("assignee_id")
+  createdById  Int?       @map("created_by")
+  // Set on auto-generated production tasks (Phase 8) pointing at their origin task.
+  parentTaskId Int?       @map("parent_task_id")
+  contentId    Int?       @map("content_id")
+  startDate    DateTime?  @map("start_date") @db.Date
+  dueDate      DateTime?  @map("due_date") @db.Date
+  dueTime      DateTime?  @map("due_time") @db.Time(0)
+  priority     Priority   @default(medium)
+  status       TaskStatus @default(to_do)
+  description  String?    @db.Text
+  notes        String?    @db.Text
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+  completedAt  DateTime?  @map("completed_at")
+
+  client     Client?     @relation(fields: [clientId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  project    Project?    @relation(fields: [projectId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  assignee   User?       @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  createdBy  User?       @relation("TaskCreatedBy", fields: [createdById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  content    Content?    @relation(fields: [contentId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  // Self-relation: NoAction on both sides because MySQL cannot cascade a table
+  // into itself; deleting a parent leaves children to be re-pointed explicitly.
+  parentTask Task?  @relation("TaskSubtasks", fields: [parentTaskId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  subtasks   Task[] @relation("TaskSubtasks")
+
+  comments      TaskComment[]
+  history       TaskHistory[]
+  revisions     Revision[]
+  notifications Notification[]
+
+  @@index([assigneeId, status], map: "idx_tasks_assignee_status")
+  @@index([dueDate], map: "idx_tasks_due")
+  @@index([clientId], map: "idx_tasks_client")
+  @@index([projectId], map: "idx_tasks_project")
+  @@index([parentTaskId], map: "idx_tasks_parent")
+  @@index([departmentId], map: "idx_tasks_department")
+  @@index([contentId], map: "idx_tasks_content")
+  @@index([createdById], map: "idx_tasks_created_by")
+  @@index([status], map: "idx_tasks_status")
+  // Phase 19: global search returns recently updated tasks first.
+  @@index([updatedAt], map: "idx_tasks_updated_at")
+  @@map("tasks")
+}
+
+model TaskComment {
+  id        Int      @id @default(autoincrement())
+  taskId    Int      @map("task_id")
+  userId    Int?     @map("user_id")
+  comment   String   @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  task Task  @relation(fields: [taskId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@index([taskId], map: "idx_comments_task")
+  @@index([userId], map: "idx_comments_user")
+  @@map("task_comments")
+}
+
+model TaskHistory {
+  id          Int      @id @default(autoincrement())
+  taskId      Int      @map("task_id")
+  changedById Int?     @map("changed_by")
+  fieldName   String   @map("field_name") @db.VarChar(50)
+  oldValue    String?  @map("old_value") @db.VarChar(255)
+  newValue    String?  @map("new_value") @db.VarChar(255)
+  changedAt   DateTime @default(now()) @map("changed_at")
+
+  task      Task  @relation(fields: [taskId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  changedBy User? @relation(fields: [changedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@index([taskId], map: "idx_history_task")
+  @@index([changedById], map: "idx_history_user")
+  @@index([changedAt], map: "idx_history_changed_at")
+  @@map("task_history")
+}
+
+// ---------------------------------------------------------------------------
+// CONTENT (thin mirror of the Google Sheet row — Phase 7+)
+// ---------------------------------------------------------------------------
+
+model Content {
+  id         Int @id @default(autoincrement())
+  // Google Sheet row ID. The API exposes this as the calendar's read-only ID
+  // cell; the Prisma content primary key remains private.
+  sheetRowId Int @unique @map("sheet_row_id")
+
+  clientId       Int?           @map("client_id")
+  // Exact spreadsheet client text, including names not yet represented by a CRM Client.
+  clientName     String?        @map("client_name") @db.VarChar(150)
+  department     String?        @map("department") @db.VarChar(50)
+  contentDate    DateTime?      @map("content_date") @db.Date
+  contentType    String?        @map("content_type") @db.VarChar(50)
+  contentTopic   String?        @map("content_topic") @db.VarChar(200)
+  caption        String?        @db.Text
+  platform       String?        @db.VarChar(50)
+  assignedToId   Int?           @map("assigned_to")
+  designerId     Int?           @map("designer_id")
+  status         ContentStatus  @default(planning)
+  approvalStatus ApprovalStatus @default(not_sent) @map("approval_status")
+  feedback       String?        @db.Text
+  revisionCount  Int            @default(0) @map("revision_count")
+  // Derived as final_deadline - 2 days for design/video work.
+  designDeadline DateTime?      @map("design_deadline") @db.Date
+  finalDeadline  DateTime?      @map("final_deadline") @db.Date
+  publishedDate  DateTime?      @map("published_date") @db.Date
+  notes          String?        @db.Text
+  postLink       String?        @map("post_link") @db.VarChar(500)
+  lastSyncedAt   DateTime?      @map("last_synced_at")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  client     Client? @relation(fields: [clientId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  assignedTo User?   @relation("ContentAssignedTo", fields: [assignedToId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  designer   User?   @relation("ContentDesigner", fields: [designerId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  history        ContentHistory[]
+  revisions      Revision[]
+  tasks          Task[]
+  communications Communication[]
+  notifications  Notification[]
+
+  @@index([clientId], map: "idx_content_client")
+  @@index([department], map: "idx_content_department")
+  @@index([status], map: "idx_content_status")
+  @@index([approvalStatus], map: "idx_content_approval_status")
+  @@index([contentDate], map: "idx_content_date")
+  @@index([assignedToId], map: "idx_content_assigned_to")
+  @@index([designerId], map: "idx_content_designer")
+  @@index([finalDeadline], map: "idx_content_final_deadline")
+  @@map("content")
+}
+
+model ContentHistory {
+  id          Int      @id @default(autoincrement())
+  contentId   Int      @map("content_id")
+  changedById Int?     @map("changed_by")
+  fieldName   String   @map("field_name") @db.VarChar(50)
+  oldValue    String?  @map("old_value") @db.VarChar(255)
+  newValue    String?  @map("new_value") @db.VarChar(255)
+  changedAt   DateTime @default(now()) @map("changed_at")
+
+  content   Content @relation(fields: [contentId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  changedBy User?   @relation(fields: [changedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@index([contentId], map: "idx_content_history_content")
+  @@index([changedById], map: "idx_content_history_user")
+  @@map("content_history")
+}
+
+// ---------------------------------------------------------------------------
+// REVISIONS
+// ---------------------------------------------------------------------------
+
+// A revision round hangs off either a content row or a task (or both), so both
+// FKs are nullable. MySQL treats NULLs as distinct in a unique key, which is the
+// behaviour we want: the uniqueness rule only bites for rows that are actually
+// tied to the same parent.
+model Revision {
+  id             Int            @id @default(autoincrement())
+  contentId      Int?           @map("content_id")
+  taskId         Int?           @map("task_id")
+  revisionNumber Int            @map("revision_number")
+  kind           RevisionKind   @default(final)
+  feedback       String?        @db.Text
+  submittedById  Int?           @map("submitted_by")
+  assignedToId   Int?           @map("assigned_to")
+  status         RevisionStatus @default(open)
+  createdAt      DateTime       @default(now()) @map("created_date")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+  completionDate DateTime?      @map("completion_date")
+
+  content     Content? @relation(fields: [contentId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  task        Task?    @relation(fields: [taskId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  submittedBy User?    @relation("RevisionSubmittedBy", fields: [submittedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  assignedTo  User?    @relation("RevisionAssignedTo", fields: [assignedToId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@unique([contentId, taskId, revisionNumber], map: "uq_revision")
+  @@index([contentId], map: "idx_revisions_content")
+  @@index([taskId], map: "idx_revisions_task")
+  @@index([assignedToId, status], map: "idx_revisions_assignee_status")
+  @@index([submittedById], map: "idx_revisions_submitted_by")
+  @@map("revisions")
+}
+
+// ---------------------------------------------------------------------------
+// COMMUNICATIONS
+// ---------------------------------------------------------------------------
+
+model Communication {
+  id           Int               @id @default(autoincrement())
+  clientId     Int               @map("client_id")
+  projectId    Int?              @map("project_id")
+  contentId    Int?              @map("content_id")
+  commType     CommunicationType @map("comm_type")
+  message      String?           @db.Text
+  addedById    Int?              @map("added_by")
+  commDate     DateTime          @map("comm_date") @db.Date
+  commTime     DateTime?         @map("comm_time") @db.Time(0)
+  followUpDate DateTime?         @map("follow_up_date") @db.Date
+  notes        String?           @db.Text
+  createdAt    DateTime          @default(now()) @map("created_at")
+  updatedAt    DateTime          @updatedAt @map("updated_at")
+
+  client  Client   @relation(fields: [clientId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  content Content? @relation(fields: [contentId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  addedBy User?    @relation(fields: [addedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  // Phase 19: per-client history newest first (also serves the client FK).
+  @@index([clientId, commDate], map: "idx_comm_client_date")
+  @@index([projectId], map: "idx_comm_project")
+  @@index([contentId], map: "idx_comm_content")
+  @@index([addedById], map: "idx_comm_added_by")
+  // Phase 19: list order is comm_date, comm_time, id (newest first).
+  @@index([commDate, commTime, id], map: "idx_comm_date_time")
+  @@index([followUpDate], map: "idx_comm_follow_up")
+  @@map("communications")
+}
+
+// ---------------------------------------------------------------------------
+// NOTIFICATIONS
+// ---------------------------------------------------------------------------
+
+model Notification {
+  id               Int              @id @default(autoincrement())
+  userId           Int              @map("user_id")
+  title            String?          @db.VarChar(150)
+  message          String?          @db.Text
+  type             NotificationType
+  relatedTaskId    Int?             @map("related_task_id")
+  relatedContentId Int?             @map("related_content_id")
+  isRead           Boolean          @default(false) @map("is_read")
+  readAt           DateTime?        @map("read_at")
+  /// Set for scheduled reminders (deadline approaching, overdue) so a sweep
+  /// that runs repeatedly creates each reminder once. Null for event notifications.
+  dedupeKey        String?          @unique @map("dedupe_key") @db.VarChar(120)
+  createdAt        DateTime         @default(now()) @map("created_at")
+
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  relatedTask    Task?    @relation(fields: [relatedTaskId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  relatedContent Content? @relation(fields: [relatedContentId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([userId, isRead], map: "idx_notif_user_read")
+  @@index([userId, createdAt], map: "idx_notif_user_created")
+  @@index([relatedTaskId], map: "idx_notif_task")
+  @@index([relatedContentId], map: "idx_notif_content")
+  @@index([createdAt], map: "idx_notif_created_at")
+  @@map("notifications")
+}
+
+// ---------------------------------------------------------------------------
+// ACTIVITY LOGS
+// ---------------------------------------------------------------------------
+
+// Deliberately not FK-linked to the entity it describes: it points at any table
+// by (entityType, entityId), and must outlive the row it refers to.
+model ActivityLog {
+  id          Int      @id @default(autoincrement())
+  userId      Int?     @map("user_id")
+  action      String   @db.VarChar(100)
+  entityType  String?  @map("entity_type") @db.VarChar(50)
+  entityId    Int?     @map("entity_id")
+  description String?  @db.VarChar(255)
+  ipAddress   String?  @map("ip_address") @db.VarChar(45)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@index([entityType, entityId], map: "idx_activity_entity")
+  @@index([userId], map: "idx_activity_user")
+  @@index([action], map: "idx_activity_action")
+  @@index([createdAt], map: "idx_activity_created_at")
+  @@map("activity_logs")
+}

@@ -1,0 +1,17 @@
+{
+  "name": "sagegfx-crm",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "frontend",
+    "legacy_backup/backend"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace frontend",
+    "dev:frontend": "npm run dev --workspace frontend",
+    "dev:django": ".\\backend\\.venv\\Scripts\\python.exe backend\\manage.py runserver 127.0.0.1:8000",
+    "dev:legacy": "npm run dev --workspace sage-crm-backend",
+    "build": "npm run build --workspace frontend",
+    "lint": "npm run lint --workspace frontend"
+  }
+}

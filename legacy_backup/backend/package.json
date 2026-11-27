@@ -1,0 +1,65 @@
+{
+  "name": "sage-crm-backend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SAGE CRM — Express + Prisma + MySQL backend",
+  "main": "src/app.js",
+  "type": "commonjs",
+  "scripts": {
+    "dev": "nodemon src/app.js",
+    "start": "node src/app.js",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate dev",
+    "prisma:studio": "prisma studio",
+    "test:work": "node -r dotenv/config tests/work.test.js",
+    "test:dashboard": "node -r dotenv/config tests/dashboard.test.js",
+    "test:attendance": "node -r dotenv/config tests/attendance.test.js",
+    "test:content": "node -r dotenv/config tests/content.test.js",
+    "test:content-workspace": "node tests/contentWorkspace.test.js",
+    "test:content-workspace-live": "node scripts/diagnose-content-workspace-live.js",
+    "test:deadline": "node tests/productionDeadline.test.js",
+    "test:production": "node -r dotenv/config tests/production.test.js",
+    "test": "npm run test:errors && npm run test:deadline && npm run test:auth && npm run test:team && npm run test:work && npm run test:dashboard && npm run test:attendance && npm run test:content && npm run test:content-workspace && npm run test:content-cache && npm run test:production && npm run test:notifications && npm run test:communications && npm run test:activity && npm run test:reports && npm run test:search && npm run test:security",
+    "prisma:seed": "prisma db seed",
+    "seed:content-demo": "node scripts/seed-content-department-demo.js",
+    "set-password": "node scripts/set-password.js",
+    "test:auth": "node -r dotenv/config tests/auth.test.js",
+    "test:employees": "node tests/employeeManagement.test.js",
+    "test:login-rate": "node -r dotenv/config tests/loginRateLimit.test.js",
+    "test:team": "node -r dotenv/config tests/team.test.js",
+    "test:notifications": "node -r dotenv/config tests/notifications.test.js",
+    "test:communications": "node -r dotenv/config tests/communications.test.js",
+    "test:activity": "node -r dotenv/config tests/activity.test.js",
+    "test:reports": "node -r dotenv/config tests/reports.test.js",
+    "test:search": "node -r dotenv/config tests/search.test.js",
+    "test:security": "node -r dotenv/config tests/security.test.js",
+    "test:errors": "node tests/databaseUnavailable.test.js",
+    "test:content-cache": "node tests/contentCache.test.js",
+    "test:content-sheet-response": "node tests/contentSheetResponse.test.js",
+    "test:content-demo-seed": "node tests/contentDemoSeed.test.js"
+  },
+  "dependencies": {
+    "@prisma/client": "^5.19.0",
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "exceljs": "^4.4.0",
+    "express": "^4.19.2",
+    "express-rate-limit": "^7.4.0",
+    "helmet": "^7.1.0",
+    "ipaddr.js": "^1.9.1",
+    "jsonwebtoken": "^9.0.2",
+    "pdfkit": "^0.15.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.4",
+    "prisma": "^5.19.0"
+  },
+  "prisma": {
+    "seed": "node prisma/seed.js"
+  },
+  "overrides": {
+    "uuid": "^11.1.1"
+  }
+}

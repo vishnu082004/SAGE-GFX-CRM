@@ -1,0 +1,34 @@
+# Dependencies
+node_modules/
+backend/.venv/
+backend/sage_crm_dev.sqlite3
+backend/sage_crm_dev.sqlite3-*
+__pycache__/
+*.py[cod]
+
+# Env files — never commit real secrets.
+# Ignore every .env variant (including .env.bak / .env.local), then re-allow
+# the committed template.
+.env
+.env.*
+*.env
+!.env.example
+
+# Build output
+frontend/dist/
+legacy_backup/backend/dist/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+
+# Frontend test build output
+frontend/tests/.tmp/

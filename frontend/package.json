@@ -1,0 +1,31 @@
+{
+  "name": "sage-crm-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "lint": "eslint . --ext js,jsx",
+    "test": "node tests/hiddenId.test.mjs && node tests/content-sheet.test.mjs && node tests/login-rate-limit.test.mjs",
+    "test:ui": "node tests/uiViewports.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.0",
+    "@hookform/resolvers": "^3.9.0",
+    "axios": "^1.7.7",
+    "lucide-react": "^0.441.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-hook-form": "^7.53.0",
+    "react-router-dom": "^7.18.4",
+    "recharts": "^2.12.7",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.7.0",
+    "puppeteer-core": "^25.11.0",
+    "vite": "^6.4.3"
+  }
+}
