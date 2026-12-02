@@ -49,7 +49,7 @@ def search(query, actor):
         output["employees"] = _finish(values, limit, q, lambda r: (r["name"], r["employeeCode"]))
     if "content" in requested:
         rows = Content.objects.all()
-        if actor.role.get("name", "").lower() != "admin" and (actor.profile.get("department") or {}).get("name") not in ("SMM", "Designing", "Cinematographer"):
+        if actor.role.get("name", "").lower() != "admin" and (actor.profile.get("department") or {}).get("name") not in ("SMM", "SEO", "Web Development", "Video Editing", "Videography"):
             rows = rows.filter(Q(designer_id=actor.id) | Q(assigned_to_id=actor.id))
         rows = rows.filter(Q(content_topic__icontains=q) | Q(caption__icontains=q) | Q(client__name__icontains=q)).select_related("client").order_by("-content_date")[:limit + 1]
         values = [{"topic": r.content_topic, "contentDate": r.content_date.isoformat() if r.content_date else None, "platform": r.platform, "status": r.status, "client": {"name": r.client.name} if r.client_id else None} for r in rows]

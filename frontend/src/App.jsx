@@ -18,6 +18,9 @@ import Tasks from './pages/Tasks.jsx';
 import TaskDetail from './pages/TaskDetail.jsx';
 import MyAttendance from './pages/MyAttendance.jsx';
 import ContentCalendar from './pages/ContentCalendar.jsx';
+import ClientApprovalCenter from './pages/ClientApprovalCenter.jsx';
+import DepartmentWorkspaces from './pages/DepartmentWorkspaces.jsx';
+import MasterContentCalendar from './pages/MasterContentCalendar.jsx';
 import Notifications from './pages/Notifications.jsx';
 import Communications from './pages/Communications.jsx';
 import ActivityLogs from './pages/ActivityLogs.jsx';
@@ -26,6 +29,7 @@ import Reports from './pages/Reports.jsx';
 import Attendance from './pages/Attendance.jsx';
 import EmployeeAttendance from './pages/EmployeeAttendance.jsx';
 import CredentialSetup from './pages/CredentialSetup.jsx';
+import Leads from './pages/Leads.jsx';
 import useAuth from './hooks/useAuth.js';
 import { CONTENT_WORKSPACE_DEPARTMENTS, canonicalDepartmentName } from './constants/contentDepartments.js';
 
@@ -65,6 +69,9 @@ export default function App() {
           <Route path="/my-attendance" element={<MyAttendance />} />
           {/* No /content/:id route: the sheet ID is a grid value, never a browser route. */}
           <Route path="/content" element={<DepartmentContentCalendar />} />
+          <Route path="/content/approvals" element={<ClientApprovalCenter />} />
+          <Route path="/content/workspaces" element={<DepartmentWorkspaces />} />
+          <Route path="/content/master" element={<MasterContentCalendar />} />
           <Route path="/notifications" element={<Notifications />} />
           <Route path="/communications" element={<Communications />} />
 
@@ -76,6 +83,8 @@ export default function App() {
             <Route path="/attendance" element={<Attendance />} />
             <Route path="/activity-logs" element={<ActivityLogs />} />
             <Route path="/reports" element={<Reports />} />
+            <Route path="/performance" element={<Reports />} />
+            <Route path="/leads" element={<Leads />} />
             <Route path="/attendance/employees/:id" element={<EmployeeAttendance />} />
           </Route>
         </Route>

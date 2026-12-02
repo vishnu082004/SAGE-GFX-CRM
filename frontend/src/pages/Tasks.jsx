@@ -33,6 +33,7 @@ const EMPTY_FILTERS = {
 export default function Tasks() {
   const { hasRole } = useAuth();
   const isAdmin = hasRole('admin');
+  const canManageTeam = isAdmin || hasRole('department_manager');
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -42,10 +43,10 @@ export default function Tasks() {
     clientId: searchParams.get('clientId') || '',
     projectId: searchParams.get('projectId') || '',
     // Admin-only filter (the dashboard's workload table links here).
-    assigneeId: isAdmin ? searchParams.get('assigneeId') || '' : '',
+    assigneeId: canManageTeam ? searchParams.get('assigneeId') || '' : '',
     // Employees land on their own work; they can widen it to their projects.
     // A search link (global search "see all") looks across everything visible.
-    mine: !isAdmin && !searchParams.get('search'),
+    mine: !canManageTeam && !searchParams.get('search'),
     sortBy: 'dueDate',
     sortDir: 'asc',
   });
@@ -58,14 +59,14 @@ export default function Tasks() {
   useEffect(() => {
     clientsApi.options().then(setClients).catch(() => {});
     projectsApi.options().then(setProjects).catch(() => {});
-    if (isAdmin) usersApi.options().then(setUsers).catch(() => {});
-  }, [isAdmin]);
+    if (canManageTeam) usersApi.options().then(setUsers).catch(() => {});
+  }, [canManageTeam]);
 
   const tasks = data?.tasks ?? [];
   const visibleProjects = filters.clientId
     ? projects.filter((p) => String(p.clientId) === String(filters.clientId))
     : projects;
-  const hasFilters = Object.keys(EMPTY_FILTERS).some((k) => filters[k] && !(k === 'mine' && !isAdmin));
+  const hasFilters = Object.keys(EMPTY_FILTERS).some((k) => filters[k] && !(k === 'mine' && !canManageTeam));
 
   return (
     <div>
@@ -73,10 +74,10 @@ export default function Tasks() {
         <div>
           <h1>Tasks</h1>
           <p className="muted" style={{ margin: '4px 0 0', fontSize: 14 }}>
-            {isAdmin ? 'All work across clients and projects.' : 'Your tasks, and tasks in projects you belong to.'}
+            {isAdmin ? 'All work across clients and projects.' : hasRole('department_manager') ? 'Tasks across your department.' : 'Your tasks, and tasks in projects you belong to.'}
           </p>
         </div>
-        {isAdmin && (
+    {canManageTeam && (
           <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
             <Plus size={15} /> New task
           </button>
@@ -103,7 +104,7 @@ export default function Tasks() {
           <option value="">All projects</option>
           {visibleProjects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
-        {isAdmin && (
+        {canManageTeam && (
           <select className="select" value={filters.assigneeId} onChange={(e) => setFilter({ assigneeId: e.target.value, mine: false })} aria-label="Filter by assignee">
             <option value="">All assignees</option>
             <option value="none">— Unassigned —</option>
@@ -130,7 +131,7 @@ export default function Tasks() {
           <input type="date" className="input" style={{ width: 'auto', minWidth: 0 }} value={filters.dueTo} onChange={(e) => setFilter({ dueTo: e.target.value })} />
         </label>
         {hasFilters && (
-          <button type="button" className="btn" onClick={() => setFilter({ ...EMPTY_FILTERS, mine: !isAdmin })}>
+          <button type="button" className="btn" onClick={() => setFilter({ ...EMPTY_FILTERS, mine: !canManageTeam })}>
             Clear filters
           </button>
         )}

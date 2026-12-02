@@ -96,8 +96,11 @@ def list_roles():
     return list(Role.objects.order_by("name").values("id", "name", "description"))
 
 
-def options():
+def options(actor=None):
     rows = User.objects.filter(status="active").select_related("department").order_by("name")
+    if actor and actor.role.get("name", "").lower() == "department_manager":
+        department_id = (actor.profile.get("department") or {}).get("id")
+        rows = rows.filter(department_id=department_id) if department_id else rows.none()
     return [{"id": row.id, "name": row.name, "designation": row.designation, "department": {"id": row.department_id, "name": row.department.name} if row.department_id else None} for row in rows]
 
 

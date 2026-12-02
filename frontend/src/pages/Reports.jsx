@@ -59,6 +59,10 @@ export default function Reports() {
   }, [type, params, subjectId, month]);
 
   async function exportAs(format) {
+    if (format === 'pdf') {
+      window.print();
+      return;
+    }
     setExporting(format);
     setError(null);
     try {
@@ -82,12 +86,12 @@ export default function Reports() {
     <div>
       <div className="page-head">
         <div>
-          <h1>Monthly reports</h1>
-          <p className="muted" style={{ margin: '4px 0 0', fontSize: 14 }}>Built from live data each time. Export to PDF, Excel or CSV.</p>
+          <h1>Employee performance</h1>
+          <p className="muted" style={{ margin: '4px 0 0', fontSize: 14 }}>Review employee tasks, attendance, workload, and monthly progress. Print or export reports as needed.</p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" className="btn" disabled={!report || !!exporting} onClick={() => exportAs('pdf')}>
-            <FileText size={14} /> {exporting === 'pdf' ? 'Preparing…' : 'PDF'}
+            <FileText size={14} /> Save as PDF
           </button>
           <button type="button" className="btn" disabled={!report || !!exporting} onClick={() => exportAs('xlsx')}>
             <FileSpreadsheet size={14} /> {exporting === 'xlsx' ? 'Preparing…' : 'Excel'}

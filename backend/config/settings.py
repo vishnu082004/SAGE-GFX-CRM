@@ -76,6 +76,8 @@ def mysql_database(url):
 
 
 CRM_DATABASE_URL = os.environ.get("CRM_DATABASE_URL", "").strip()
+GOOGLE_APPS_SCRIPT_URL = os.environ.get("GOOGLE_APPS_SCRIPT_URL", "").strip()
+GOOGLE_APPS_SCRIPT_SECRET = os.environ.get("GOOGLE_APPS_SCRIPT_SECRET", "")
 if CRM_DATABASE_URL:
     DATABASES = {"default": mysql_database(CRM_DATABASE_URL)}
 else:

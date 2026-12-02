@@ -1,7 +1,7 @@
 import api from './api';
 
 const healthApi = {
-  check: () => api.get('/health', { timeout: 5000 }).then((response) => response.data),
+  check: (config = {}) => api.get('/health', { timeout: 1000, ...config }).then((response) => response.data),
 };
 
 export default healthApi;

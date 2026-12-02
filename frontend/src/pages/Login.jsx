@@ -19,7 +19,7 @@ const schema = z.object({
 });
 
 export default function Login() {
-  const { login, isAuthenticated, initialising } = useAuth();
+  const { login, isAuthenticated, initialising, apiStatus, apiError, retryApi } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [formError, setFormError] = useState(null);
@@ -58,7 +58,19 @@ export default function Login() {
   }, [retryAt]);
 
   if (initialising) {
-    return <PageLoader />;
+    return <PageLoader label={apiStatus === 'starting' ? 'Connecting to the CRM API…' : 'Checking the CRM API…'} />;
+  }
+  if (apiStatus === 'unavailable') {
+    return (
+      <main className="page-loader">
+        <div className="page-loader-inner">
+          <BrandLogo width={180} />
+          <strong>CRM connection unavailable</strong>
+          <span role="alert">{apiError}</span>
+          <button type="button" className="btn btn-primary" onClick={retryApi}>Retry connection</button>
+        </div>
+      </main>
+    );
   }
   if (isAuthenticated) {
     return <Navigate to={from} replace />;

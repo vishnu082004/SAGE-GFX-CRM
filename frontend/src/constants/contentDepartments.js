@@ -1,12 +1,12 @@
-export const DEPARTMENTS = ['SMM', 'SEO', 'Web Development', 'Designing', 'Cinematographer'];
+export const DEPARTMENTS = ['SEO', 'SMM', 'Web Development', 'Videography', 'Video Editing'];
 export const CONTENT_DEPARTMENTS = DEPARTMENTS;
-export const CONTENT_WORKSPACE_DEPARTMENTS = ['SMM', 'Designing', 'Cinematographer'];
+export const CONTENT_WORKSPACE_DEPARTMENTS = DEPARTMENTS;
 export const CONTENT_CALENDAR_DEPARTMENTS = CONTENT_WORKSPACE_DEPARTMENTS;
 
 export function canonicalDepartmentName(department) {
   const value = String(department || '').trim().toLowerCase();
-  if (['design', 'graphic design'].includes(value)) return 'Designing';
-  if (['video / reel editing', 'video editing', 'video and reel editing', 'video & reel editing'].includes(value)) return 'Cinematographer';
+  // Historical department labels are intentionally not aliased into active
+  // departments. Administrators must classify old assignments explicitly.
   return DEPARTMENTS.find((name) => name.toLowerCase() === value) || null;
 }
 
@@ -19,7 +19,7 @@ export function departmentClass(department) {
   if (department === 'SEO') return 'department-seo';
   if (department === 'SMM') return 'department-smm';
   if (department === 'Web Development') return 'department-web';
-  if (department === 'Designing') return 'department-design';
-  if (department === 'Cinematographer') return 'department-video';
+  if (department === 'Video Editing') return 'department-video-editing';
+  if (department === 'Videography') return 'department-videography';
   return 'department-unassigned';
 }

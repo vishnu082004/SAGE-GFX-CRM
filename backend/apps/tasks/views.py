@@ -17,6 +17,11 @@ def _admin(request):
         raise PermissionDenied("You do not have permission to access this resource")
 
 
+def _admin_or_manager(request):
+    if request.user.role.get("name", "").lower() not in ("admin", "department_manager"):
+        raise PermissionDenied("You do not have permission to access this resource")
+
+
 @api_view(["GET", "POST"])
 @permission_classes([IsAuthenticated])
 def tasks(request):
@@ -24,7 +29,7 @@ def tasks(request):
         serializer = TaskListQuerySerializer(data=request.query_params)
         serializer.is_valid(raise_exception=True)
         return _ok(list_tasks(serializer.validated_data, request.user), "Tasks")
-    _admin(request)
+    _admin_or_manager(request)
     serializer = TaskCreateSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     return _ok({"task": serialize_task(create_task(serializer.validated_data, request.user))}, "Task created", status.HTTP_201_CREATED)
@@ -54,7 +59,6 @@ def task_status(request, task_id):
 @api_view(["PATCH"])
 @permission_classes([IsAuthenticated])
 def task_priority(request, task_id):
-    _admin(request)
     serializer = TaskPrioritySerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     return _ok({"task": serialize_task(change_priority(task_id, serializer.validated_data["priority"], request.user))}, "Task priority updated")
@@ -63,7 +67,6 @@ def task_priority(request, task_id):
 @api_view(["PATCH"])
 @permission_classes([IsAuthenticated])
 def task_assign(request, task_id):
-    _admin(request)
     serializer = TaskAssignSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     task = assign_task(task_id, serializer.validated_data["assignee_id"], request.user)

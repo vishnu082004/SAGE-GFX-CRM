@@ -12,6 +12,7 @@ import { apiErrorMessage } from '../services/api';
 import { TASK_STATUS, PRIORITY, optionsOf } from '../constants/labels';
 import { toDateInput, toTimeInput } from '../utils/format';
 import Modal from './Modal';
+import useAuth from '../hooks/useAuth';
 
 const schema = z
   .object({
@@ -40,6 +41,7 @@ const str = (v) => (v === null || v === undefined ? '' : String(v));
 /** Admin create/edit form. Employees never see this; they get status + notes on the detail page. */
 export default function TaskForm({ task, defaults = {}, onClose, onSaved }) {
   const isEdit = !!task;
+  const { user, hasRole } = useAuth();
   const [serverError, setServerError] = useState(null);
   const [options, setOptions] = useState({ clients: [], projects: [], departments: [], users: [] });
   const [optionsError, setOptionsError] = useState(null);
@@ -62,7 +64,7 @@ export default function TaskForm({ task, defaults = {}, onClose, onSaved }) {
       title: task?.title ?? '',
       clientId: str(task?.client?.id ?? defaults.clientId),
       projectId: str(task?.project?.id ?? defaults.projectId),
-      departmentId: str(task?.department?.id ?? defaults.departmentId),
+      departmentId: str(task?.department?.id ?? defaults.departmentId ?? (hasRole('department_manager') ? user?.department?.id : '')),
       assigneeId: str(task?.assignee?.id ?? defaults.assigneeId),
       startDate: toDateInput(task?.startDate),
       dueDate: toDateInput(task?.dueDate),
@@ -91,6 +93,7 @@ export default function TaskForm({ task, defaults = {}, onClose, onSaved }) {
   const visibleProjects = clientId
     ? options.projects.filter((p) => String(p.clientId) === clientId)
     : options.projects;
+  const visibleDepartments = hasRole('admin') ? options.departments : options.departments.filter((department) => department.id === user?.department?.id);
 
   function onClientChange(e) {
     const next = e.target.value;
@@ -167,7 +170,7 @@ export default function TaskForm({ task, defaults = {}, onClose, onSaved }) {
 
         <div className="grid-2">
           {select('t-assignee', 'Assignee', 'assigneeId', users, '— Unassigned —')}
-          {select('t-dept', 'Department', 'departmentId', options.departments, '— None —')}
+          {select('t-dept', 'Department', 'departmentId', visibleDepartments, '— None —')}
         </div>
 
         <div className="grid-2">

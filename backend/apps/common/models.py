@@ -18,7 +18,7 @@ PRIORITY = [(v, v) for v in ("low", "medium", "high", "urgent")]
 PROJECT_STATUS = [(v, v) for v in ("not_started", "in_progress", "pending_approval", "revision_required", "completed", "on_hold", "cancelled")]
 TASK_STATUS = [(v, v) for v in ("to_do", "in_progress", "waiting", "pending_approval", "revision_required", "completed", "cancelled")]
 CONTENT_STATUS = [(v, v) for v in ("planning", "plan_review", "plan_changes_requested", "plan_approved", "in_production", "smm_review", "final_review", "revision_requested", "approved", "published", "cancelled")]
-APPROVAL_STATUS = [(v, v) for v in ("not_sent", "pending", "approved", "changes_requested")]
+APPROVAL_STATUS = [(v, v) for v in ("not_sent", "pending", "pending_client_response", "approved", "rejected", "changes_requested", "resubmitted", "final_approved")]
 REVISION_KIND = [(v, v) for v in ("plan", "final")]
 REVISION_STATUS = [(v, v) for v in ("open", "in_progress", "completed")]
 COMMUNICATION_TYPE = [(v, v) for v in ("whatsapp", "phone", "email", "meeting", "other")]
@@ -131,6 +131,27 @@ class Client(LegacyModel):
         indexes = [models.Index(fields=["status"], name="idx_clients_status"), models.Index(fields=["name"], name="idx_clients_name")]
 
 
+class Lead(LegacyModel):
+    id = models.AutoField(primary_key=True)
+    name = models.CharField(max_length=150)
+    company = models.CharField(max_length=150, null=True)
+    contact_person = models.CharField(max_length=100, null=True)
+    email = models.CharField(max_length=150, null=True)
+    phone = models.CharField(max_length=20, null=True)
+    source = models.CharField(max_length=100, null=True)
+    status = models.CharField(max_length=20, default="new")
+    estimated_value = models.DecimalField(max_digits=12, decimal_places=2, null=True)
+    follow_up_date = models.DateField(null=True)
+    notes = models.TextField(null=True)
+    created_by = models.ForeignKey("common.User", db_column="created_by", null=True, on_delete=models.DO_NOTHING, db_constraint=False)
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField()
+
+    class Meta(LegacyModel.Meta):
+        db_table = "leads"
+        indexes = [models.Index(fields=["status"], name="idx_leads_status"), models.Index(fields=["name"], name="idx_leads_name")]
+
+
 class Service(LegacyModel):
     id = models.AutoField(primary_key=True)
     name = models.CharField(max_length=100, unique=True)
@@ -201,20 +222,29 @@ class Content(LegacyModel):
     client_name = models.CharField(max_length=150, null=True)
     department = models.CharField(max_length=50, null=True)
     content_date = models.DateField(null=True)
+    start_date = models.DateField(null=True)
     content_type = models.CharField(max_length=50, null=True)
     content_topic = models.CharField(max_length=200, null=True)
+    content_description = models.TextField(null=True)
     caption = models.TextField(null=True)
     platform = models.CharField(max_length=50, null=True)
+    priority = models.CharField(max_length=6, choices=PRIORITY, default="medium")
     assigned_to = models.ForeignKey("common.User", db_column="assigned_to", null=True, on_delete=models.DO_NOTHING, db_constraint=False, related_name="assigned_content")
     designer = models.ForeignKey("common.User", db_column="designer_id", null=True, on_delete=models.DO_NOTHING, db_constraint=False, related_name="designed_content")
+    created_by = models.ForeignKey("common.User", db_column="created_by", null=True, on_delete=models.DO_NOTHING, db_constraint=False, related_name="created_content")
+    updated_by = models.ForeignKey("common.User", db_column="updated_by", null=True, on_delete=models.DO_NOTHING, db_constraint=False, related_name="updated_content")
     status = models.CharField(max_length=24, choices=CONTENT_STATUS, default="planning")
-    approval_status = models.CharField(max_length=17, choices=APPROVAL_STATUS, default="not_sent")
+    approval_status = models.CharField(max_length=24, choices=APPROVAL_STATUS, default="not_sent")
     feedback = models.TextField(null=True)
     revision_count = models.IntegerField(default=0)
     design_deadline = models.DateField(null=True)
     final_deadline = models.DateField(null=True)
     published_date = models.DateField(null=True)
     notes = models.TextField(null=True)
+    asset_link = models.CharField(max_length=500, null=True)
+    draft_link = models.CharField(max_length=500, null=True)
+    final_delivery_link = models.CharField(max_length=500, null=True)
+    published_url = models.CharField(max_length=500, null=True)
     post_link = models.CharField(max_length=500, null=True)
     last_synced_at = models.DateTimeField(null=True)
     created_at = models.DateTimeField(default=timezone.now)
@@ -293,6 +323,50 @@ class ContentHistory(LegacyModel):
         indexes = [models.Index(fields=["content"], name="idx_content_history_content"), models.Index(fields=["changed_by"], name="idx_content_history_user")]
 
 
+class ClientApproval(LegacyModel):
+    """One client submission and its recorded response; older versions stay immutable in history."""
+    id = models.AutoField(primary_key=True)
+    client = models.ForeignKey("common.Client", db_column="client_id", on_delete=models.DO_NOTHING, db_constraint=False)
+    content = models.ForeignKey("common.Content", db_column="content_id", on_delete=models.DO_NOTHING, db_constraint=False, related_name="client_approvals")
+    submission_version = models.IntegerField()
+    request_id = models.CharField(max_length=36, null=True, unique=True)
+    submission_link = models.CharField(max_length=500, null=True)
+    communication_channel = models.CharField(max_length=20, default="other")
+    submitted_by = models.ForeignKey("common.User", db_column="submitted_by", null=True, on_delete=models.DO_NOTHING, db_constraint=False, related_name="client_approval_submissions")
+    submitted_at = models.DateTimeField(default=timezone.now)
+    response_status = models.CharField(max_length=24, default="pending_client_response")
+    client_feedback = models.TextField(null=True)
+    response_date = models.DateTimeField(null=True)
+    smm_employee = models.ForeignKey("common.User", db_column="smm_employee_id", null=True, on_delete=models.DO_NOTHING, db_constraint=False, related_name="client_approval_responses")
+    revision_number = models.IntegerField(default=0)
+    next_follow_up_date = models.DateField(null=True)
+    final_approval_date = models.DateTimeField(null=True)
+    correction_task = models.ForeignKey("common.Task", db_column="correction_task_id", null=True, on_delete=models.DO_NOTHING, db_constraint=False)
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField()
+
+    class Meta(LegacyModel.Meta):
+        db_table = "client_approvals"
+        unique_together = (("content", "submission_version"),)
+        indexes = [models.Index(fields=["client", "response_status"], name="idx_approval_client_status"), models.Index(fields=["content", "submission_version"], name="idx_approval_content_version"), models.Index(fields=["next_follow_up_date"], name="idx_approval_follow_up")]
+
+
+class ClientApprovalEvent(LegacyModel):
+    """Append-only client response and SMM follow-up history for a submission."""
+    id = models.AutoField(primary_key=True)
+    approval = models.ForeignKey("common.ClientApproval", db_column="approval_id", on_delete=models.DO_NOTHING, db_constraint=False, related_name="responses")
+    response_status = models.CharField(max_length=24)
+    client_feedback = models.TextField(null=True)
+    response_date = models.DateTimeField(default=timezone.now)
+    smm_employee = models.ForeignKey("common.User", db_column="smm_employee_id", null=True, on_delete=models.DO_NOTHING, db_constraint=False)
+    next_follow_up_date = models.DateField(null=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta(LegacyModel.Meta):
+        db_table = "client_approval_events"
+        indexes = [models.Index(fields=["approval", "response_date"], name="idx_approval_event_date")]
+
+
 class Revision(LegacyModel):
     id = models.AutoField(primary_key=True)
     content = models.ForeignKey("common.Content", db_column="content_id", null=True, on_delete=models.DO_NOTHING, db_constraint=False)
@@ -300,6 +374,7 @@ class Revision(LegacyModel):
     revision_number = models.IntegerField()
     kind = models.CharField(max_length=5, choices=REVISION_KIND, default="final")
     feedback = models.TextField(null=True)
+    submission_link = models.CharField(max_length=500, null=True)
     submitted_by = models.ForeignKey("common.User", db_column="submitted_by", null=True, on_delete=models.DO_NOTHING, db_constraint=False, related_name="submitted_revisions")
     assigned_to = models.ForeignKey("common.User", db_column="assigned_to", null=True, on_delete=models.DO_NOTHING, db_constraint=False, related_name="assigned_revisions")
     status = models.CharField(max_length=11, choices=REVISION_STATUS, default="open")

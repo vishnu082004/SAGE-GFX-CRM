@@ -4,6 +4,7 @@ import { Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import contentApi from '../services/contentApi';
 import useAuth from '../hooks/useAuth';
 import { canonicalDepartmentName } from '../constants/contentDepartments';
+import ContentCalendarSubnav from '../components/content/ContentCalendarSubnav';
 
 const SHEET_HEADERS = ['ID', 'Content Date', 'Client', 'Platform', 'Topic'];
 const INITIAL_WIDTHS = { ID: 84, 'Content Date': 150, Client: 220, Platform: 170, Topic: 460 };
@@ -332,8 +333,9 @@ export default function ContentCalendar() {
 
   return <main className="page content-sheet-page">
     <div className="page-header content-sheet-heading">
-      <div><h1>Content Calendar</h1><p>Spreadsheet source: {sheetName}</p></div>
+      <div><h1>Content Calendar Sheet View</h1><p>CRM sheet view · {sheetName}</p></div>
     </div>
+    <ContentCalendarSubnav />
 
     <div className="content-sheet-toolbar" role="toolbar" aria-label="Content calendar toolbar">
       {canCreate && <button type="button" className="btn btn-sm" onClick={addRow} disabled={loading || savingCount > 0}><Plus size={14} /> Add Row</button>}

@@ -181,6 +181,9 @@ export default function EmployeeForm({ employee, departments, roles, onClose, on
             <label htmlFor="departmentId">Department</label>
             <select id="departmentId" className="select" {...register('departmentId')}>
               <option value="">— Unassigned —</option>
+              {employee?.department && !departments.some((department) => String(department.id) === String(employee.department.id)) && (
+                <option value={employee.department.id}>{employee.department.name} (historical; review assignment)</option>
+              )}
               {departments.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.name}

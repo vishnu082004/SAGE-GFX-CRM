@@ -5,8 +5,9 @@ existing Google Sheet. The browser never calls Apps Script directly.
 
 ## Sheet contract
 
-The content API uses the existing `Content Calendar` tab with exactly these five
-columns:
+The master content API stores CRM records in the Django database. The Apps
+Script `Content Calendar` tab remains the existing five-column sheet and is
+checked by the legacy sheet diagnostic:
 
 `ID | Content Date | Client | Platform | Topic`
 
@@ -67,10 +68,11 @@ the JSON envelope.
 ## Dynamic department workspaces
 
 The dynamic workspace is separate from the legacy `Content Calendar` tab and
-never changes its fixed headers or records. On first use, Apps Script creates
-only missing `SEO`, `SMM`, `Graphic Design`, `Video & Reel Editing`, and
-`Content Workspace Metadata` tabs. The former `Video Editing` name is accepted
-as an input alias; an existing `Video Editing` tab is left untouched. Each
+never changes its fixed headers or records. The active workspaces are `SEO`,
+`SMM`, `Web Development`, `Videography`, and `Video Editing`. On first use,
+Apps Script creates only the requested missing active department tab and the
+metadata tab. Historical `Graphic Design` and `Video & Reel Editing` tabs are
+left untouched and are not aliases for active departments. Each
 department tab contains its visible `ID` column and editable columns; metadata
 stores stable column IDs, types, dropdown options, and a concurrency version.
 New tabs start with headers and no rows. Existing department tabs are adopted
@@ -82,8 +84,17 @@ After deploying an updated Web App version, run
 column operations against the configured sheet. The check uses uniquely named
 probe data and removes only those probe rows and its probe column afterward.
 
-New department tabs use this visible planner layout (the stable row ID remains
-the sheet's first, internal column):
+New department tabs use department-specific columns from `WorkspaceService.gs`
+(the stable row ID remains the sheet's first, internal column). Existing tabs
+are adopted only when their headers match the stored metadata; the script does
+not rewrite old columns or migrate their rows automatically.
+
+The SMM workspace uses fields for client, platform, content, caption, creative,
+publishing, approval, revision, and publishing status. SEO, Web Development,
+Videography, and Video Editing each receive their corresponding production
+fields as defined in the script.
+
+The former generic planner layout was:
 
 `Channel | Day | Status | Date | Time | Post Topic/Type | Copy | Visual Drive Link | Link to Assets`
 
@@ -91,9 +102,9 @@ Day is derived from Date in the spreadsheet timezone. Workspace structure and
 rows change only after an Admin explicitly saves changes or invokes a mutation
 action.
 
-The Admin's All Departments view combines the department workspaces. Existing
-workspace tabs and headers are not replaced; unknown layouts return an error
-for review. The legacy Content Calendar tab is not changed.
+The Admin's department selector combines the five active workspaces. Existing
+historical tabs and headers are not replaced; unknown layouts return an error
+for review. The fixed master Content Calendar tab is not changed.
 
 `workspaceList` and `workspaceGet` retrieve column definitions and department
 rows. Supported mutations are `workspaceAddRow`, `workspaceUpdateCell`,
@@ -102,18 +113,29 @@ rows. Supported mutations are `workspaceAddRow`, `workspaceUpdateCell`,
 and expected version; stale versions are rejected with `CONFLICT`. Column
 types are `text`, `number`, `date`, `time`, `dropdown`, and `url`.
 
-The backend exposes `GET /api/content/workspace/actions/workspaceList`,
+The Django backend exposes `GET /api/content/workspace/actions/workspaceList`,
 `GET /api/content/workspace/actions/workspaceGet`, and Admin-only POST action
 routes under `/api/content/workspace/actions/<action>`; the existing
 `GET /api/content/workspace` and `POST /api/content/workspace` aliases remain
-available. Employees can read only their own department workspace. The CRM's
-canonical `Video / Reel Editing` department maps to the `Video & Reel Editing`
-workspace. Only Admins can edit rows or structure.
+available. Admins can read all active workspaces; other users read only their
+department (SMM may review all). Only Admins and the department's manager can
+edit rows or structure.
+
+Admins can inspect the two preserved legacy tabs through
+`GET /api/content/workspace/historical?department=Graphic%20Design` or
+`department=Video%20%26%20Reel%20Editing`. That endpoint is read-only and
+returns the original headers and rows for manual classification.
 
 `doGet` returns a JSON service health response without exposing any secret.
 Authenticated `ping` opens the configured spreadsheet with
 `SpreadsheetApp.openById`, checks the existing tab and validates all headers.
 It is read-only.
+
+Configure `GOOGLE_APPS_SCRIPT_URL` and `GOOGLE_APPS_SCRIPT_SECRET` in
+`backend/.env` for the Django integration. Deploy the updated Apps Script files
+to the existing Google deployment and publish a new version manually. This
+repository cannot publish code to Google; no deployment or live sheet write
+has been performed by this code change.
 
 ## Backend diagnostics and PowerShell procedure
 

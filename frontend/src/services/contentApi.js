@@ -13,6 +13,7 @@ const contentApi = {
   /** `refresh: true` reads the sheet now instead of the server's short-lived cache. */
   list: (params) => api.get('/content', { params, ...SLOW }).then((r) => r.data.data),
   options: () => api.get('/content/options').then((r) => r.data.data),
+  syncStatus: () => api.get('/content/sync-status', SLOW).then((r) => r.data.data),
   /** { item, history, revisions, permissions } */
   detail: (id) => api.get(`/content/${id}`, SLOW).then((r) => r.data.data),
   create: (payload, requestId) => api.post('/content', { ...payload, requestId }, SLOW).then((r) => r.data.data.item),

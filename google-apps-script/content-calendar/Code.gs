@@ -8,7 +8,7 @@
  *   { "secret": "...", "action": "ping" | "list" | "get" | "create" | "update" | "delete" |
  *     "workspaceList" | "workspaceGet" | "workspaceAddRow" | "workspaceUpdateCell" |
  *     "workspaceDeleteRow" | "workspaceAddColumn" | "workspaceUpdateHeader" |
- *     "workspaceDeleteColumn" | "workspaceSave", ... }
+ *     "workspaceDeleteColumn" | "workspaceSave", ... }   
  *
  * Response (always HTTP 200 — Apps Script web apps cannot set status codes):
  *   { "ok": true,  "data": ... }
@@ -60,6 +60,8 @@ function handleRequest_(request) {
         return success_(listWorkspace_(request.department));
       case 'workspaceGet':
         return success_(listWorkspace_(request.department));
+      case 'workspaceHistoricalList':
+        return success_(listHistoricalWorkspace_(request.department));
       case 'workspaceSave':
         return success_(saveWorkspace_(request.workspace));
       case 'workspaceAddRow':

@@ -45,7 +45,7 @@ function normalizeApiBase(value) {
   return /\/api$/i.test(base) ? base : `${base}/api`;
 }
 
-export const API_BASE_URL = normalizeApiBase(import.meta.env.VITE_API_BASE_URL);
+export const API_BASE_URL = normalizeApiBase(import.meta.env?.VITE_API_BASE_URL);
 
 const api = axios.create({
   baseURL: API_BASE_URL.replace(/\/$/, ''),
@@ -88,7 +88,7 @@ api.interceptors.response.use(
 export function apiErrorMessage(error, fallback = 'Something went wrong') {
   if (error?.response?.data?.message) return error.response.data.message;
   if (!error?.response && error?.code === 'ECONNABORTED') return 'The API request timed out. Check that Django is running and try again.';
-  if (!error?.response) return 'Cannot reach Django. Start it with backend/start-crm.ps1 and check /api/health.';
+  if (!error?.response) return 'Cannot reach Django. Check the Sage GFX backend startup terminal and /api/health.';
   return error.message || fallback;
 }
 

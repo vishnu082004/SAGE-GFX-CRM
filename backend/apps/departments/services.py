@@ -6,7 +6,7 @@ from rest_framework.exceptions import NotFound, ValidationError
 
 from apps.common.models import ActivityLog, Department
 
-DEPARTMENTS = ("SMM", "SEO", "Web Development", "Designing", "Cinematographer")
+DEPARTMENTS = ("SEO", "SMM", "Web Development", "Videography", "Video Editing")
 
 
 def serialize_department(row):

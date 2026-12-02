@@ -1,5 +1,6 @@
-/** Department sheets for the Content Calendar. Existing data is never migrated. */
-var WORKSPACE_DEPARTMENTS_ = ['SEO', 'SMM', 'Graphic Design', 'Video & Reel Editing'];
+/** Active department sheets. Historical sheets are retained and never renamed. */
+var WORKSPACE_DEPARTMENTS_ = ['SEO', 'SMM', 'Web Development', 'Videography', 'Video Editing'];
+var HISTORICAL_WORKSPACE_DEPARTMENTS_ = ['Graphic Design', 'Video & Reel Editing'];
 var WORKSPACE_META_SHEET_ = 'Content Workspace Metadata';
 var WORKSPACE_META_HEADERS_ = ['Department', 'Columns JSON', 'Version'];
 var WORKSPACE_CHANNEL_OPTIONS_ = ['Instagram', 'Facebook', 'LinkedIn', 'Twitter/X', 'TikTok', 'YouTube'];
@@ -7,6 +8,44 @@ var WORKSPACE_STATUS_OPTIONS_ = ['Planned', 'Scheduled', 'In Progress', 'In Revi
 var WORKSPACE_POST_TYPE_OPTIONS_ = ['Educational', 'Promotional', 'Product Update/Announcement', 'Research', 'Event (Greeting)', 'Employee Testimonial', 'Behind the Scenes'];
 
 function workspaceDefaultColumns_(department) {
+  var columns = {
+    'SEO': [
+      ['clientName', 'Client Name', 'text'], ['targetKeyword', 'Target Keyword', 'text'], ['searchIntent', 'Search Intent', 'text'],
+      ['targetUrl', 'Target URL', 'url'], ['activity', 'SEO Activity', 'text'], ['contentTopic', 'Content Topic', 'text'],
+      ['keywordStatus', 'Keyword Status', 'text'], ['onPageStatus', 'On-Page SEO Status', 'text'], ['technicalStatus', 'Technical SEO Status', 'text'],
+      ['backlinkStatus', 'Backlink Status', 'text'], ['assignedEmployee', 'Assigned Employee', 'text'], ['priority', 'Priority', 'dropdown', ['Low', 'Medium', 'High', 'Urgent']],
+      ['startDate', 'Start Date', 'date'], ['deadline', 'Deadline', 'date'], ['reportLink', 'SEO Report Link', 'url'], ['taskStatus', 'Task Status', 'text'], ['remarks', 'Remarks', 'text'],
+    ],
+    'SMM': [
+      ['clientName', 'Client Name', 'text'], ['platform', 'Social Platform', 'text'], ['contentType', 'Content Type', 'text'], ['topic', 'Content Topic', 'text'],
+      ['caption', 'Caption', 'text'], ['creativeLink', 'Creative Link', 'url'], ['publishingDate', 'Publishing Date', 'date'], ['publishingTime', 'Publishing Time', 'time'],
+      ['assignedEmployee', 'Assigned Employee', 'text'], ['approvalStatus', 'Client Approval Status', 'text'], ['clientFeedback', 'Client Feedback', 'text'], ['revisionStatus', 'Revision Status', 'text'],
+      ['publishingStatus', 'Publishing Status', 'text'], ['publishedUrl', 'Published URL', 'url'], ['remarks', 'Remarks', 'text'],
+    ],
+    'Web Development': [
+      ['clientName', 'Client Name', 'text'], ['projectName', 'Project Name', 'text'], ['websiteName', 'Website Name', 'text'], ['websitePage', 'Website Page', 'text'],
+      ['module', 'Module', 'text'], ['developmentTask', 'Development Task', 'text'], ['taskDescription', 'Task Description', 'text'], ['assignedDeveloper', 'Assigned Developer', 'text'],
+      ['priority', 'Priority', 'dropdown', ['Low', 'Medium', 'High', 'Urgent']], ['startDate', 'Start Date', 'date'], ['deadline', 'Deadline', 'date'], ['gitLink', 'Git Repository Link', 'url'],
+      ['previewUrl', 'Preview URL', 'url'], ['testingStatus', 'Testing Status', 'text'], ['clientCorrection', 'Client Correction', 'text'], ['deliveryStatus', 'Delivery Status', 'text'], ['remarks', 'Remarks', 'text'],
+    ],
+    'Videography': [
+      ['clientName', 'Client Name', 'text'], ['shootTitle', 'Shoot Title', 'text'], ['shootType', 'Shoot Type', 'text'], ['location', 'Shoot Location', 'text'],
+      ['shootDate', 'Shoot Date', 'date'], ['shootTime', 'Shoot Time', 'time'], ['requirements', 'Shoot Requirements', 'text'], ['videographer', 'Assigned Videographer', 'text'],
+      ['equipmentNotes', 'Camera or Equipment Notes', 'text'], ['rawFootageLink', 'Raw Footage Link', 'url'], ['shootStatus', 'Shoot Status', 'text'], ['deliveryToEditor', 'Delivery to Editor', 'text'], ['remarks', 'Remarks', 'text'],
+    ],
+    'Video Editing': [
+      ['clientName', 'Client Name', 'text'], ['videoTitle', 'Video Title', 'text'], ['videoType', 'Video Type', 'text'], ['platform', 'Platform', 'text'],
+      ['assignedEditor', 'Assigned Editor', 'text'], ['rawFootageLink', 'Raw Footage Link', 'url'], ['editingStartDate', 'Editing Start Date', 'date'], ['deadline', 'Deadline', 'date'],
+      ['draftVideoLink', 'Draft Video Link', 'url'], ['clientFeedback', 'Client Feedback', 'text'], ['revisionNumber', 'Revision Number', 'number'], ['editingStatus', 'Editing Status', 'text'],
+      ['finalVideoLink', 'Final Video Link', 'url'], ['deliveryStatus', 'Delivery Status', 'text'], ['remarks', 'Remarks', 'text'],
+    ],
+  };
+  var active = columns[department];
+  if (active) return active.map(function (column) {
+    var result = { id: column[0], name: column[1], type: column[2] };
+    if (column[3]) result.options = column[3];
+    return result;
+  });
   return [
     { id: 'channel', name: 'Channel', type: 'dropdown', options: WORKSPACE_CHANNEL_OPTIONS_ },
     { id: 'day', name: 'Day', type: 'text', readOnly: true },
@@ -29,6 +68,26 @@ function listWorkspace_(department) {
   return withLock_(function () {
     return readWorkspace_(normalized, ensureWorkspace_(normalized));
   });
+}
+
+/** Read-only view of historical department tabs. It never creates or changes a sheet. */
+function listHistoricalWorkspace_(department) {
+  var value = String(department || '').trim();
+  if (HISTORICAL_WORKSPACE_DEPARTMENTS_.indexOf(value) < 0) throw appError_('INVALID_DEPARTMENT', 'Choose an existing historical department tab');
+  var sheet = getSpreadsheet_().getSheetByName(value);
+  if (!sheet) return { department: value, historical: true, readOnly: true, exists: false, headers: [], rows: [] };
+  var lastRow = sheet.getLastRow();
+  var lastColumn = sheet.getLastColumn();
+  if (!lastRow || !lastColumn) return { department: value, historical: true, readOnly: true, exists: true, headers: [], rows: [] };
+  var values = sheet.getRange(1, 1, Math.min(lastRow, 5001), lastColumn).getValues();
+  var display = values.map(function (row) {
+    return row.map(function (cell) {
+      if (cell instanceof Date) return Utilities.formatDate(cell, Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss');
+      return cell === null || cell === undefined ? '' : String(cell);
+    });
+  });
+  return { department: value, historical: true, readOnly: true, exists: true,
+    headers: display[0] || [], rows: display.slice(1), truncated: lastRow > 5001 };
 }
 
 function saveWorkspace_(workspace) {
@@ -215,9 +274,8 @@ function readWorkspace_(department, state) {
 
 function normalizeWorkspaceDepartment_(department) {
   var value = String(department || '').trim().toLowerCase();
-  if (value === 'video editing' || value === 'video / reel editing' || value === 'video and reel editing') value = 'video & reel editing';
   for (var i = 0; i < WORKSPACE_DEPARTMENTS_.length; i++) if (WORKSPACE_DEPARTMENTS_[i].toLowerCase() === value) return WORKSPACE_DEPARTMENTS_[i];
-  throw appError_('INVALID_DEPARTMENT', 'Department must be SEO, SMM, Graphic Design, or Video & Reel Editing');
+  throw appError_('INVALID_DEPARTMENT', 'Department must be SEO, SMM, Web Development, Videography, or Video Editing. Historical tabs were left untouched.');
 }
 
 function parseWorkspaceVersion_(value) {

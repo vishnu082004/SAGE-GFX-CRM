@@ -10,6 +10,7 @@ import Pill from '../components/Pill';
 import Card from '../components/Card';
 import { SERIES, AXIS, GRID, tooltipStyle } from '../components/charts/chartTheme';
 import { Loading } from '../components/States';
+import ContentManagementOverview from '../components/dashboard/ContentManagementOverview';
 
 /**
  * Admin dashboard. Every number comes from GET /api/dashboard/admin, which
@@ -42,7 +43,7 @@ export default function AdminDashboard() {
   const k = data?.kpis;
 
   return (
-    <div>
+    <div className="admin-dashboard dashboard-page">
       <div className="page-head">
         <div>
           <h1>Dashboard</h1>
@@ -63,6 +64,7 @@ export default function AdminDashboard() {
 
       {data && (
         <>
+          <ContentManagementOverview />
           <div className="kpi-grid">
             <Kpi label="Total clients" value={k.totalClients} sub={`${k.activeClients} active`} to="/clients" />
             <Kpi label="Active projects" value={k.activeProjects} to="/projects" />
@@ -145,10 +147,11 @@ export default function AdminDashboard() {
             </Card>
           </div>
 
-          <Card title="Department overview" className="mt-16">
+          <Card title="Department overview" className="mt-16 dashboard-department-card">
+            <p className="dashboard-section-intro">Compare team size, task progress, and deadlines across departments.</p>
             <DepartmentChart rows={data.departmentOverview} />
-            <div className="table-wrap" style={{ marginTop: 12 }}>
-              <table className="table">
+            <div className="table-wrap dashboard-overview-table">
+              <table className="table dashboard-data-table dashboard-data-table--department">
                 <thead>
                   <tr><th>Department</th><th>Employees</th><th>Total tasks</th><th>Pending tasks</th><th>Completed tasks</th><th>Open tasks</th><th>In progress</th><th>Overdue</th><th>Due today</th><th>Completed this month</th><th>Active projects</th></tr>
                 </thead>
@@ -171,7 +174,7 @@ export default function AdminDashboard() {
                 </tbody>
               </table>
             </div>
-            <p className="muted" style={{ fontSize: 12, margin: '8px 0 0' }}>
+            <p className="muted dashboard-helper">
               A task counts towards its own department, or its assignee's department when it has none.
             </p>
           </Card>
@@ -179,7 +182,7 @@ export default function AdminDashboard() {
           <Card title="Employee workload" className="mt-16">
             <WorkloadChart rows={data.employeeWorkload.filter((e) => e.open > 0).slice(0, 15)} />
             <div className="table-wrap" style={{ marginTop: 12 }}>
-              <table className="table">
+              <table className="table dashboard-data-table dashboard-data-table--workload">
                 <thead>
                   <tr><th>Employee</th><th>Department</th><th>Open</th><th>Pending</th><th>In progress</th><th>Overdue</th><th>Due today</th><th>Completed this month</th></tr>
                 </thead>
@@ -256,7 +259,7 @@ function DepartmentChart({ rows }) {
   const chartRows = rows.filter((d) => d.openTasks || d.completedThisMonth);
   if (!chartRows.length) return <p className="muted" style={{ margin: 0 }}>No open or recently completed tasks to chart.</p>;
   return (
-    <div style={{ width: '100%', height: 260 }}>
+    <div className="dashboard-chart department-chart" style={{ width: '100%', height: 260 }}>
       <ResponsiveContainer>
         <BarChart data={chartRows} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
           <CartesianGrid stroke={GRID} vertical={false} />

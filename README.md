@@ -17,6 +17,7 @@ backend/                  Django + DRF migration backend
 legacy_backup/backend/    Original Express + Prisma backend and tests
 google-apps-script/       Content Calendar Google Apps Script
 docs/                     Existing architecture and integration documentation
+google-apps-script/content-calendar/README.md  Apps Script setup and contracts
 PROJECT_ANALYSIS.md
 EXISTING_API_DOCUMENTATION.md
 DATABASE_ANALYSIS.md
@@ -45,14 +46,17 @@ Copy-Item .env.example .env
 cd ..
 ```
 
-Start Django and React in separate terminals:
+Start the frontend from the repository root:
 
 ```powershell
-npm run dev:django
-npm run dev:frontend
+npm run dev
 ```
 
-Vite proxies `/api` to Django (`http://localhost:8000`) by default. Django needs a valid `backend/.env` with the existing local `sage_crm` database (or a development clone) and a local JWT secret before login can work. The Django authentication tables are unmanaged and are read or written directly; startup never runs migrations.
+The development launcher reuses a healthy API or starts Django with `backend/start-crm.ps1`, waits for `/api/health` to confirm the database is connected, and then starts Vite. If Django fails, it still starts Vite so the login page can display a connection message and retry. Open the printed Vite URL. Vite proxies `/api` to `http://127.0.0.1:8000` by default; `VITE_API_TARGET` can override it in the shell or `frontend/.env.local`.
+
+When opening this folder in VS Code, the two folder-open tasks in `.vscode/tasks.json` start the backend and frontend automatically. On first open, VS Code may ask whether to allow automatic tasks; trust the workspace and allow its automatic tasks. The backend runs in its own dedicated task terminal. The startup script uses `backend/.venv`, loads `backend/.env`, performs Django checks and a read-only `SELECT 1`, and never runs migrations or initializes records.
+
+The current settings use MySQL only when `CRM_DATABASE_URL` is configured in `backend/.env`. Without it, Django uses `backend/sage_crm_dev.sqlite3`. The inspected local configuration currently selects SQLite and successfully connects to that file. To use a MySQL development clone, set `CRM_DATABASE_URL` to that isolated clone's URL and retain the required `JWT_SECRET` and `DJANGO_SECRET_KEY` values. The settings intentionally reject the protected production `sage_crm` database name.
 
 If you need to run the legacy API for comparison, start `npm run dev:legacy` and set `VITE_API_TARGET=http://localhost:5000` in `frontend/.env.local`. Check `GET http://localhost:8000/api/health` for Django API and database status. When the database is missing or unavailable, Django returns a structured `503 DATABASE_UNAVAILABLE` response rather than a generic 500.
 
@@ -62,13 +66,12 @@ Use a separately provisioned MySQL development clone. Django rejects database na
 
 ```powershell
 cd backend
-Copy-Item .env.example .env
-# Edit backend/.env: use the development clone and set strong Django/JWT secrets.
+# Only if backend/.env does not exist: Copy-Item .env.example .env
+# Set CRM_DATABASE_URL to an isolated MySQL clone; set JWT_SECRET and DJANGO_SECRET_KEY.
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-python manage.py check
-python manage.py runserver 127.0.0.1:8000
+.\start-crm.ps1
 ```
 
 To override the API target, set this in `frontend/.env.local`:

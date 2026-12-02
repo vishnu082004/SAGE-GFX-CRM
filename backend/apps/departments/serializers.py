@@ -2,7 +2,7 @@ from rest_framework import serializers
 
 from apps.common.serializers import OptionalTextField, UpdateFieldsSerializer
 
-DEPARTMENT_NAMES = ("SMM", "SEO", "Web Development", "Designing", "Cinematographer")
+DEPARTMENT_NAMES = ("SEO", "SMM", "Web Development", "Videography", "Video Editing")
 
 
 class DepartmentNameField(serializers.CharField):

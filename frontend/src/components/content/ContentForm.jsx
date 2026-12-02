@@ -20,9 +20,16 @@ const fields = {
     platform: z.string().trim().min(1, 'Choose a platform').max(50),
     contentType: z.string().trim().max(50).optional(),
     topic: z.string().trim().min(2, 'Topic must be at least 2 characters').max(200),
+    description: z.string().trim().max(10000).optional(),
     caption: z.string().trim().max(5000).optional(),
     notes: z.string().trim().max(5000).optional(),
-    smmOwnerId: z.string().optional(),
+    startDate: z.string().optional(),
+    priority: z.enum(['low', 'medium', 'high', 'urgent']),
+    assetLink: z.string().url().or(z.literal('')).optional(),
+    draftLink: z.string().url().or(z.literal('')).optional(),
+    finalDeliveryLink: z.string().url().or(z.literal('')).optional(),
+    publishedUrl: z.string().url().or(z.literal('')).optional(),
+    assignedToId: z.string().optional(),
     finalDeadline: z.string().optional(),
   };
 const createSchema = z.object({ ...fields, department: z.enum(CONTENT_CALENDAR_DEPARTMENTS, { required_error: 'Choose a department' }) });
@@ -39,7 +46,7 @@ const editSchema = z.object({
 export default function ContentForm({ item, options, defaultDate, onClose, onSaved }) {
   const isEdit = !!item;
   const { user, role } = useAuth();
-  const departmentOptions = String(role || '').toLowerCase() === 'admin'
+  const departmentOptions = String(role || '').toLowerCase() === 'admin' || canonicalDepartmentName(user?.department?.name) === 'SMM'
     ? CONTENT_CALENDAR_DEPARTMENTS
     : [canonicalDepartmentName(user?.department?.name)].filter((name) => CONTENT_CALENDAR_DEPARTMENTS.includes(name));
   const [serverError, setServerError] = useState(null);
@@ -58,10 +65,17 @@ export default function ContentForm({ item, options, defaultDate, onClose, onSav
       platform: item?.platform ?? '',
       contentType: item?.contentType ?? '',
       topic: item?.topic ?? '',
+      description: item?.description ?? '',
       caption: item?.caption ?? '',
       notes: item?.notes ?? '',
-      smmOwnerId: item?.smmOwner ? String(item.smmOwner.id) : '',
-      finalDeadline: item?.finalDeadline ?? '',
+      startDate: item?.startDate ?? '',
+      priority: item?.priority ?? 'medium',
+      assetLink: item?.assetLink ?? '',
+      draftLink: item?.draftLink ?? '',
+      finalDeliveryLink: item?.finalDeliveryLink ?? '',
+      publishedUrl: item?.publishedUrl ?? '',
+      assignedToId: item?.assignedTo ? String(item.assignedTo.id) : '',
+      finalDeadline: item?.finalDeadline ?? item?.dueDate ?? '',
     },
   });
   const finalDeadline = watch('finalDeadline');
@@ -71,7 +85,8 @@ export default function ContentForm({ item, options, defaultDate, onClose, onSav
     const payload = {
       ...values,
       clientId: Number(values.clientId),
-      smmOwnerId: values.smmOwnerId ? Number(values.smmOwnerId) : undefined,
+      assignedToId: values.assignedToId ? Number(values.assignedToId) : null,
+      dueDate: values.finalDeadline || null,
     };
     try {
       const saved = isEdit ? await contentApi.update(item.id, payload) : await contentApi.create(payload);
@@ -92,7 +107,7 @@ export default function ContentForm({ item, options, defaultDate, onClose, onSav
         <>
           <button type="button" className="btn" onClick={onClose} disabled={isSubmitting}>Cancel</button>
           <button type="submit" form="content-form" className="btn btn-primary" disabled={isSubmitting}>
-            {isSubmitting ? 'Saving to Google Sheets…' : isEdit ? 'Save changes' : 'Add to calendar'}
+            {isSubmitting ? 'Saving…' : isEdit ? 'Save changes' : 'Add to calendar'}
           </button>
         </>
       }
@@ -150,6 +165,23 @@ export default function ContentForm({ item, options, defaultDate, onClose, onSav
           <textarea id="cf-caption" className="textarea" {...register('caption')} />
         </div>
 
+      <div className="field">
+        <label htmlFor="cf-description">Content description</label>
+        <textarea id="cf-description" className="textarea" {...register('description')} />
+      </div>
+
+      <div className="grid-2">
+        <div className="field"><label htmlFor="cf-start">Start date</label><input id="cf-start" type="date" className="input" {...register('startDate')} /></div>
+        <div className="field"><label htmlFor="cf-priority">Priority</label><select id="cf-priority" className="select" {...register('priority')}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="urgent">Urgent</option></select></div>
+      </div>
+
+      <div className="grid-2">
+        <div className="field"><label htmlFor="cf-assets">Asset link</label><input id="cf-assets" type="url" className="input" {...register('assetLink')} /></div>
+        <div className="field"><label htmlFor="cf-draft-link">Draft link</label><input id="cf-draft-link" type="url" className="input" {...register('draftLink')} /></div>
+        <div className="field"><label htmlFor="cf-final-link">Final delivery link</label><input id="cf-final-link" type="url" className="input" {...register('finalDeliveryLink')} /></div>
+        <div className="field"><label htmlFor="cf-published-url">Published URL</label><input id="cf-published-url" type="url" className="input" {...register('publishedUrl')} /></div>
+      </div>
+
         <div className="field">
           <label htmlFor="cf-final">Final deadline</label>
           <input id="cf-final" type="date" className="input" style={{ maxWidth: 220 }} {...register('finalDeadline')} />
@@ -161,8 +193,8 @@ export default function ContentForm({ item, options, defaultDate, onClose, onSav
         </div>
 
         <div className="field">
-          <label htmlFor="cf-owner">SMM owner</label>
-          <select id="cf-owner" className="select" {...register('smmOwnerId')}>
+          <label htmlFor="cf-owner">Assigned employee</label>
+          <select id="cf-owner" className="select" {...register('assignedToId')}>
             <option value="">{isEdit ? '— Keep current —' : 'Me'}</option>
             {options.people.map((p) => (
               <option key={p.id} value={p.id}>{p.name}{p.department ? ` (${p.department})` : ''}</option>

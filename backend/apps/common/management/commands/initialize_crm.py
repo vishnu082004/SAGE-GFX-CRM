@@ -14,11 +14,11 @@ ROLES = {
     "department_manager": "Department-scoped team and content management",
 }
 DEPARTMENTS = {
-    "SMM": "Social media management",
     "SEO": "Search engine optimisation",
+    "SMM": "Social media management",
     "Web Development": "Websites, web apps and maintenance",
-    "Designing": "Visual design and creative production",
-    "Cinematographer": "Video production and cinematography",
+    "Videography": "Video production and cinematography",
+    "Video Editing": "Video editing and post-production",
 }
 
 

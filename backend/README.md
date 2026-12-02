@@ -31,3 +31,19 @@ To use MySQL, create a separate empty database (for example `sage_crm_dev`) and 
 ```
 
 Use `python manage.py initialize_crm` to create roles, departments, and (if one does not exist) the first administrator.
+
+## Content approval and Google Sheets setup
+
+The master calendar, approval submissions, responses, and correction history
+are stored in the Django database. Each client submission is recorded by SMM;
+the CRM does not send messages to clients. A correction response creates a
+linked task and revision record for the assigned department. Reworked content
+is submitted back to SMM from the Corrections and Revisions section.
+
+Department workspaces use the existing Apps Script deployment. Set
+`GOOGLE_APPS_SCRIPT_URL` and `GOOGLE_APPS_SCRIPT_SECRET` in `backend/.env` to
+the existing `/exec` URL and its current shared secret. The new workspace
+columns require uploading the repository's Apps Script files to the existing
+Google project and publishing a new version. Historical `Graphic Design` and
+`Video & Reel Editing` tabs are preserved and are not auto-renamed or imported
+into the five active departments.

@@ -17,6 +17,19 @@ def _admin(actor):
     return actor.role.get("name", "").lower() == "admin"
 
 
+def _manager(actor):
+    return actor.role.get("name", "").lower() == "department_manager"
+
+
+def _manager_owns(task, actor):
+    department_id = (actor.profile.get("department") or {}).get("id")
+    return bool(_manager(actor) and department_id and task.department_id == department_id)
+
+
+def _can_manage(task, actor):
+    return _admin(actor) or _manager_owns(task, actor)
+
+
 def _scope(actor):
     if _admin(actor):
         return Q()
@@ -104,8 +117,9 @@ def list_tasks(query, actor):
 
 
 def _permissions(task, actor):
-    admin, assignee = _admin(actor), task.assignee_id == actor.id
-    return {"canEdit": admin, "canEditNotes": admin or assignee, "canChangeStatus": admin or (assignee and task.status != "cancelled"), "allowedStatuses": None if admin else list(EMPLOYEE_STATUSES) if assignee else [], "canChangePriority": admin, "canAssign": admin, "canDelete": admin, "canComment": True}
+    admin, manager, assignee = _admin(actor), _manager_owns(task, actor), task.assignee_id == actor.id
+    can_manage = admin or manager
+    return {"canEdit": can_manage, "canEditNotes": can_manage or assignee, "canChangeStatus": can_manage or (assignee and task.status != "cancelled"), "allowedStatuses": None if can_manage else list(EMPLOYEE_STATUSES) if assignee else [], "canChangePriority": can_manage, "canAssign": can_manage, "canDelete": admin, "canComment": True}
 
 
 def _comments(task_id):
@@ -221,14 +235,21 @@ def _assignable(user_id):
         raise ValidationError("Selected assignee does not exist", code="INVALID_ASSIGNEE") from exc
     if row.status != "active":
         raise ValidationError(f"{row.name} is inactive and cannot be assigned tasks", code="INACTIVE_ASSIGNEE")
+    return row
 
 
 def create_task(data, actor):
     project_id, client_id = _refs(data)
     if data.get("department_id") and not Department.objects.filter(pk=data["department_id"]).exists():
         raise ValidationError("Selected department does not exist", code="INVALID_DEPARTMENT")
+    if _manager(actor):
+        own_department_id = (actor.profile.get("department") or {}).get("id")
+        if not own_department_id or data.get("department_id") != own_department_id:
+            raise PermissionDenied("Department managers can create tasks only in their own department", code="DEPARTMENT_SCOPE")
     if data.get("assignee_id"):
-        _assignable(data["assignee_id"])
+        assigned = _assignable(data["assignee_id"])
+        if _manager(actor) and assigned.department_id != (actor.profile.get("department") or {}).get("id"):
+            raise PermissionDenied("Department managers can assign tasks only to their own team", code="DEPARTMENT_SCOPE")
     _check_date_order(data.get("start_date"), data.get("due_date"))
     code = data.get("task_code")
     if not code:
@@ -252,8 +273,8 @@ def create_task(data, actor):
 
 def update_task(task_id, data, actor):
     task = _get(task_id, actor)
-    admin = _admin(actor)
-    if not admin:
+    admin, manager = _admin(actor), _manager_owns(task, actor)
+    if not admin and not manager:
         disallowed = list(data)
         if disallowed != ["notes"] and set(disallowed) != {"notes"}:
             raise PermissionDenied(f"Employees can only update notes on their tasks (not: {', '.join(disallowed)})", code="FIELD_NOT_PERMITTED")
@@ -264,9 +285,13 @@ def update_task(task_id, data, actor):
     if "project_id" in patch or "client_id" in patch:
         patch["project_id"], patch["client_id"] = project_id, client_id
     if patch.get("assignee_id") and patch["assignee_id"] != task.assignee_id:
-        _assignable(patch["assignee_id"])
+        assigned = _assignable(patch["assignee_id"])
+        if _manager(actor) and assigned.department_id != patch.get("department_id", task.department_id):
+            raise PermissionDenied("Department managers can assign tasks only to employees in their department", code="DEPARTMENT_SCOPE")
     if patch.get("department_id") and not Department.objects.filter(pk=patch["department_id"]).exists():
         raise ValidationError("Selected department does not exist", code="INVALID_DEPARTMENT")
+    if _manager(actor) and patch.get("department_id", task.department_id) != (actor.profile.get("department") or {}).get("id"):
+        raise PermissionDenied("Department managers cannot move tasks outside their department", code="DEPARTMENT_SCOPE")
     _check_date_order(patch.get("start_date", task.start_date), patch.get("due_date", task.due_date))
     if patch.get("status") and patch["status"] != task.status:
         patch["completed_at"] = timezone.now() if patch["status"] == "completed" else None
@@ -275,7 +300,7 @@ def update_task(task_id, data, actor):
 
 def change_status(task_id, status, actor):
     task = _get(task_id, actor)
-    if not _admin(actor):
+    if not _can_manage(task, actor):
         if task.assignee_id != actor.id:
             raise PermissionDenied("You can only change tasks assigned to you", code="NOT_ASSIGNEE")
         if task.status == "cancelled":
@@ -289,6 +314,8 @@ def change_status(task_id, status, actor):
 
 def change_priority(task_id, priority, actor):
     task = _get(task_id, actor)
+    if not _can_manage(task, actor):
+        raise PermissionDenied("Only Admin or the task's department manager can change priority", code="NOT_PERMITTED")
     if priority == task.priority:
         return task
     return _save_patch(task, {"priority": priority}, actor, "TASK_PRIORITY_CHANGE")
@@ -296,10 +323,14 @@ def change_priority(task_id, priority, actor):
 
 def assign_task(task_id, assignee_id, actor):
     task = _get(task_id, actor)
+    if not _can_manage(task, actor):
+        raise PermissionDenied("Only Admin or the task's department manager can assign tasks", code="NOT_PERMITTED")
     if task.assignee_id == assignee_id:
         return task
     if assignee_id is not None:
-        _assignable(assignee_id)
+        assigned = _assignable(assignee_id)
+        if _manager(actor) and assigned.department_id != task.department_id:
+            raise PermissionDenied("Department managers can assign tasks only to employees in their department", code="DEPARTMENT_SCOPE")
     return _save_patch(task, {"assignee_id": assignee_id}, actor, "TASK_ASSIGNED")
 
 

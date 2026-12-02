@@ -14,8 +14,12 @@ import {
   MessagesSquare,
   ScrollText,
   BarChart3,
+  TrendingUp,
+  UserPlus,
   Menu,
   X,
+  ChevronDown,
+  ChevronRight,
 } from 'lucide-react';
 import NotificationBell from '../components/NotificationBell';
 import GlobalSearch from '../components/GlobalSearch';
@@ -34,7 +38,6 @@ const SECTIONS = [
       { to: '/tasks', label: 'Tasks', icon: ListChecks },
       { to: '/projects', label: 'Projects', icon: FolderKanban },
       // { to: '/clients', label: 'Clients', icon: Briefcase },
-      { to: '/content', label: 'Content Calendar', icon: CalendarDays },
       // { to: '/communications', label: 'Communications', icon: MessagesSquare },
       // { to: '/my-attendance', label: 'My attendance', icon: Clock },
     ],
@@ -52,6 +55,8 @@ const SECTIONS = [
     links: [
       { to: '/attendance', label: 'Attendance', icon: CalendarCheck },
       { to: '/departments', label: 'Departments', icon: Building2 },
+      { to: '/performance', label: 'Performance', icon: TrendingUp },
+      { to: '/leads', label: 'Leads', icon: UserPlus },
       { to: '/reports', label: 'Reports', icon: BarChart3 },
       { to: '/activity-logs', label: 'Activity Logs', icon: ScrollText },
     ],
@@ -87,9 +92,13 @@ export default function AppLayout() {
   const location = useLocation();
   const compact = useMediaQuery('(max-width: 1023px)');
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(() => location.pathname.startsWith('/content'));
 
   // Close the drawer on navigation, and when growing back to desktop.
   useEffect(() => setDrawerOpen(false), [location.key, compact]);
+  useEffect(() => {
+    if (location.pathname.startsWith('/content')) setCalendarOpen(true);
+  }, [location.pathname]);
 
   useEffect(() => {
     if (!drawerOpen) return undefined;
@@ -154,7 +163,25 @@ export default function AppLayout() {
           {sections.map((section) => (
             <div key={section.title} className="nav-section">
               <div className="nav-section-title">{section.title}</div>
-              {section.links.map(({ to, label, icon: Icon, end }) => (
+                {section.title === 'Workspace' && canUseCalendar && (
+                  <div className="calendar-nav-group" key="content-calendar">
+                    <div className="calendar-nav-heading">
+                      <NavLink to="/content/master" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
+                        <CalendarDays size={17} aria-hidden="true" />Content Calendar
+                      </NavLink>
+                      <button type="button" className="calendar-nav-toggle" onClick={() => setCalendarOpen((open) => !open)} aria-label={calendarOpen ? 'Collapse Content Calendar' : 'Expand Content Calendar'} aria-expanded={calendarOpen}>
+                        {calendarOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                      </button>
+                    </div>
+                    {calendarOpen && <div className="calendar-nav-children">
+                      <NavLink to="/content/master" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}><CalendarCheck size={16} aria-hidden="true" />Master calendar</NavLink>
+                      <NavLink to="/content/workspaces" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}><Briefcase size={16} aria-hidden="true" />Department workspaces</NavLink>
+                      <NavLink to="/content/approvals" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}><MessagesSquare size={16} aria-hidden="true" />Client approvals &amp; revisions</NavLink>
+                      <NavLink to="/content" end className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}><ListChecks size={16} aria-hidden="true" />Sheet view</NavLink>
+                    </div>}
+                  </div>
+                )}
+                {section.links.map(({ to, label, icon: Icon, end }) => (
                 <NavLink key={to} to={to} end={end} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
                   <Icon size={17} aria-hidden="true" />
                   {label}

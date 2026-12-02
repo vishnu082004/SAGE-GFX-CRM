@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const page = fs.readFileSync(path.join(root, 'src/pages/ContentCalendar.jsx'), 'utf8');
-const backend = path.resolve(root, '../backend');
+const backend = path.resolve(root, '../legacy_backup/backend');
 const service = fs.readFileSync(path.join(backend, 'src/services/content.service.js'), 'utf8');
 const script = path.resolve(root, '../google-apps-script/content-calendar');
 const sheet = fs.readFileSync(path.join(script, 'SheetService.gs'), 'utf8').replace(/\r\n/g, '\n');

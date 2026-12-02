@@ -48,7 +48,7 @@ export default function EmployeeDashboard() {
   const firstName = user?.name?.split(' ')[0] || '';
 
   return (
-    <div>
+    <div className="employee-dashboard dashboard-page">
       <div className="page-head">
         <div>
           <h1>{greeting()}, {firstName}</h1>

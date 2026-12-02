@@ -14,6 +14,7 @@ function unwrap(response) {
 
 const workspaceList = (department) => api.get('/content/workspace/actions/workspaceList', { params: { department }, ...SLOW }).then(unwrap);
 const workspaceGet = (department) => api.get('/content/workspace/actions/workspaceGet', { params: { department }, ...SLOW }).then(unwrap);
+const historicalWorkspace = (department) => api.get('/content/workspace/historical', { params: { department }, ...SLOW }).then(unwrap);
 const workspaceSave = (workspace) => api.post('/content/workspace/actions/workspaceSave', workspace, SLOW).then(unwrap);
 const action = (name, input) => api.post(`/content/workspace/actions/${name}`, input, SLOW).then(unwrap);
 
@@ -22,6 +23,7 @@ const contentWorkspaceApi = {
   save: workspaceSave,
   workspaceList,
   workspaceGet,
+  historicalWorkspace,
   workspaceSave,
   workspaceAddRow: (input) => action('workspaceAddRow', input),
   workspaceUpdateCell: (input) => action('workspaceUpdateCell', input),
