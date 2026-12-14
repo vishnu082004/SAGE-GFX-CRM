@@ -1,300 +1,167 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { RefreshCw } from 'lucide-react';
-import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
-
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { ArrowDown, ArrowUp, ArrowUpDown, FolderKanban, Target, Award, Search, UsersRound } from 'lucide-react';
 import api, { apiErrorMessage } from '../services/api';
-import { TASK_STATUS, PRIORITY, PROJECT_STATUS, CONTENT_STAGE } from '../constants/labels';
 import { formatDate, formatDateTime } from '../utils/format';
-import Pill from '../components/Pill';
 import Card from '../components/Card';
-import { SERIES, AXIS, GRID, tooltipStyle } from '../components/charts/chartTheme';
+import { AXIS, GRID, tooltipStyle } from '../components/charts/chartTheme';
 import { Loading } from '../components/States';
-import ContentManagementOverview from '../components/dashboard/ContentManagementOverview';
+import useAuth from '../hooks/useAuth';
 
-/**
- * Admin dashboard. Every number comes from GET /api/dashboard/admin, which
- * computes it from the database on each request — nothing here is hardcoded.
- */
+const COLORS = ['#5794e3', '#bc70eb', '#66c987', '#f5b957', '#ee7777', '#5cc5e8'];
+
 export default function AdminDashboard() {
+  const { user } = useAuth();
   const [data, setData] = useState(null);
-  const [error, setError] = useState(null);
-  const [loading, setLoading] = useState(true);
-
+  const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
+  const [department, setDepartment] = useState('');
+  const [sort, setSort] = useState({ key: 'open', direction: 'desc' });
+  const [page, setPage] = useState(1);
+  const pageSize = 5;
   const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      setData((await api.get('/dashboard/admin')).data.data);
-    } catch (err) {
-      setError(apiErrorMessage(err, 'Could not load the dashboard'));
-    } finally {
-      setLoading(false);
-    }
+    setError('');
+    try { setData((await api.get('/dashboard/admin')).data.data); }
+    catch (err) { setError(apiErrorMessage(err, 'Could not load the dashboard')); }
   }, []);
-
-  useEffect(() => {
-    load();
-    const onFocus = () => load();
-    window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
-  }, [load]);
-
+  useEffect(() => { load(); }, [load]);
   const k = data?.kpis;
-
-  return (
-    <div className="admin-dashboard dashboard-page">
-      <div className="page-head">
-        <div>
-          <h1>Dashboard</h1>
-          <p className="muted" style={{ margin: '4px 0 0', fontSize: 14 }}>
-            {data ? `${formatDate(data.today)} · updated ${formatDateTime(data.generatedAt)}` : 'Organisation overview'}
-          </p>
-        </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <Link to="/my-work" className="btn">My work</Link>
-          <button type="button" className="btn" onClick={load} disabled={loading} aria-label="Refresh">
-            <RefreshCw size={14} className={loading ? 'spin' : ''} />
-          </button>
+  const people = useMemo(() => [...(data?.employeeWorkload || [])]
+    .filter((p) => (!department || p.department === department) && (!search || `${p.name} ${p.department || ''} ${p.designation || ''}`.toLowerCase().includes(search.toLowerCase())))
+    .sort((a, b) => ((a[sort.key] ?? a.name) > (b[sort.key] ?? b.name) ? 1 : -1) * (sort.direction === 'asc' ? 1 : -1)), [data, department, search, sort]);
+  const pages = Math.max(1, Math.ceil(people.length / pageSize));
+  const visible = people.slice((page - 1) * pageSize, page * pageSize);
+  if (!data && !error) return <Loading block label="Loading dashboard…" />;
+  if (error && !data) {
+    return (
+      <div className="admin-dashboard dashboard-page reference-dashboard">
+        <div className="alert alert-error" role="alert">
+          <span>{error}</span>
+          <button type="button" className="btn btn-sm" onClick={load}>Retry</button>
         </div>
       </div>
+    );
+  }
+  const depts = departmentCards(data?.departmentOverview || []);
+  const workflow = [
+    { stage: 'To Do', count: Math.max(0, k.pendingTasks - k.underReviewTasks), fill: '#858b99' },
+    { stage: 'In Progress', count: k.inProgressTasks, fill: '#5a93e0' },
+    { stage: 'Review', count: k.underReviewTasks, fill: '#f4b860' },
+    { stage: 'Completed', count: k.completedTasks, fill: '#6fcf8a' },
+  ];
+  const overdue = data.overdueTaskRows || [];
+  const greetingDate = new Date(`${data.today}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
 
-      {error && <div className="alert alert-error" role="alert">{error}</div>}
-      {!data && !error && <Loading block label="Loading dashboard…" />}
+  return <div className="admin-dashboard dashboard-page reference-dashboard">
+    {error && <div className="alert alert-error" role="alert">{error}<button className="btn btn-sm" onClick={load}>Retry</button></div>}
+    <header className="reference-dashboard-head">
+      <div><h1>Welcome back, {user?.name?.split(' ')[0] || 'there'}</h1><p>{greetingDate} · Admin Control Center — Full Agency Oversight</p></div>
+      <div className="reference-dashboard-actions">
+        <Link className="btn" to="/leads?create=1"><Target size={15}/> Add Lead</Link>
+        <Link className="btn" to="/projects?create=1"><FolderKanban size={15}/> New Project</Link>
+        <Link className="btn btn-primary" to="/performance"><Award size={15}/> Performance</Link>
+      </div>
+    </header>
 
-      {data && (
-        <>
-          <ContentManagementOverview />
-          <div className="kpi-grid">
-            <Kpi label="Total clients" value={k.totalClients} sub={`${k.activeClients} active`} to="/clients" />
-            <Kpi label="Active projects" value={k.activeProjects} to="/projects" />
-            <Kpi label="Completed projects" value={k.completedProjects} to="/projects" />
-            <Kpi label="Total tasks" value={k.totalTasks} to="/tasks" />
-            <Kpi label="Pending tasks" value={k.pendingTasks} to="/tasks" />
-            <Kpi label="Overdue tasks" value={k.overdueTasks} tone={k.overdueTasks ? 'danger' : ''} to="/tasks" />
-            <Kpi label="Due today" value={k.tasksDueToday} tone={k.tasksDueToday ? 'warn' : ''} to="/tasks" />
-            <Kpi label="Pending approvals" value={k.pendingApprovals} sub={`${k.pendingApprovalTasks} tasks · ${k.pendingApprovalContent} content`} />
-            <Kpi label="Active employees" value={k.activeEmployees} to="/employees" />
-          </div>
+    <section className="reference-kpis" aria-label="Agency key performance indicators">
+      <Metric value={k.activeEmployees} label="Active Employees" sub={`${k.workingNow} working now`} color="blue" to="/employees"/>
+      <Metric value={k.totalProjects} label="Total Projects" sub={`${k.completedProjects} completed`} color="purple" to="/projects"/>
+      <Metric value={k.activeProjects} label="Active Projects" sub={`${k.atRiskProjects} at risk`} color="blue" to="/projects"/>
+      <Metric value={k.totalTasks} label="Total Tasks" sub="Across scoped depts" color="purple" to="/tasks"/>
+      <Metric value={k.inProgressTasks} label="Tasks In Progress" sub="Active execution" color="blue" to="/tasks?status=in_progress"/>
+      <Metric value={k.underReviewTasks} label="Pending / Review" sub="Waiting for action" color="amber" to="/tasks?status=pending_approval"/>
+      <Metric value={k.completedTasks} label="Completed Tasks" sub={`${k.totalTasks ? Math.round(k.completedTasks / k.totalTasks * 100) : 0}% completion`} color="green" to="/tasks?status=completed"/>
+      <Metric value={k.overdueTasks} label="Overdue Tasks" sub="Immediate attention" color="red" to="/tasks?overdue=true"/>
+    </section>
 
-          <div className="dashboard-grid">
-            <Card title={`Today's tasks (${data.todaysTasks.count})`}>
-              <TaskList tasks={data.todaysTasks.tasks} empty="Nothing is due today." />
-            </Card>
+    <section className="department-performance reference-departments">
+      <div className="dashboard-section-heading">
+        <div>
+          <h2>Department Performance</h2>
+          <p>Task volume, completion, and overdue work across each team.</p>
+        </div>
+        <Link to="/departments" className="link">View all departments</Link>
+      </div>
+      <div className="department-performance-grid">{depts.map((d, i) => {
+        const pct = d.totalTasks ? Math.round(d.completedTasks / d.totalTasks * 100) : 0;
+        const target = d.id ? `/departments?departmentId=${d.id}` : '/departments';
+        return <Link to={target} className="department-performance-card" key={d.key} style={{ '--dept-accent': COLORS[i % COLORS.length] }}>
+          <div className="department-performance-top"><strong>{d.short}</strong><span>{d.employees} Members</span></div>
+          <h3>{d.name}</h3>
+          <div className="department-performance-metrics"><span><strong>{d.totalTasks}</strong><small>Total</small></span><span><strong>{d.inProgress}</strong><small>Active</small></span><span><strong>{d.completedTasks}</strong><small>Done</small></span><span className={d.overdue ? 'has-overdue' : ''}><strong>{d.overdue}</strong><small>Late</small></span></div>
+          <div className="department-completion"><span>Completion</span><strong>{pct}%</strong><i><b style={{ width: `${pct}%` }}/></i></div>
+        </Link>;
+      })}</div>
+    </section>
 
-            <Card title="Upcoming deadlines">
-              <h3 className="section-title">Tasks · next {data.upcomingDeadlines.days} days</h3>
-              <TaskList tasks={data.upcomingDeadlines.tasks} empty="No task deadlines this week." showDate />
-              <h3 className="section-title" style={{ marginTop: 14 }}>Projects · next {data.upcomingDeadlines.projectDays} days</h3>
-              {data.upcomingDeadlines.projects.length === 0 ? (
-                <p className="muted" style={{ margin: 0 }}>No project end dates coming up.</p>
-              ) : (
-                <ul className="list-plain">
-                  {data.upcomingDeadlines.projects.map((p) => (
-                    <li key={p.id} className="row-between">
-                      <span>
-                        <Link to={`/projects/${p.id}`} className="link">{p.name}</Link>
-                        <span className="muted" style={{ fontSize: 12 }}> · {p.client.name}</span>
-                      </span>
-                      <span style={{ whiteSpace: 'nowrap' }}><Pill map={PROJECT_STATUS} value={p.status} /> <span className="muted" style={{ fontSize: 12 }}>{formatDate(p.endDate)}</span></span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Card>
-
-            <Card title={`Pending approvals (${k.pendingApprovals})`}>
-              {data.pendingApprovals.tasks.length === 0 && data.pendingApprovals.content.length === 0 ? (
-                <p className="muted" style={{ margin: 0 }}>Nothing is waiting for approval.</p>
-              ) : (
-                <ul className="list-plain">
-                  {data.pendingApprovals.tasks.map((t) => (
-                    <li key={`t${t.id}`} className="row-between">
-                      <span>
-                        <Link to={`/tasks/${t.id}`} className="link">{t.title}</Link>
-                        <span className="muted" style={{ fontSize: 12 }}> · task · {t.assignee?.name || 'Unassigned'}</span>
-                      </span>
-                      <span className="muted" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>waiting since {formatDate(t.updatedAt)}</span>
-                    </li>
-                  ))}
-                  {data.pendingApprovals.content.map((c, i) => (
-                    // No content id exists in this payload; the list position is the key.
-                    <li key={`c${i}`} className="row-between">
-                      <span>
-                        <Link to="/content" className="link">{c.topic}</Link>
-                        <span className="muted" style={{ fontSize: 12 }}> · content · {c.client?.name || '—'}</span>
-                      </span>
-                      <Pill map={CONTENT_STAGE} value={c.status} />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Card>
-
-            <Card title="Recent activity" action={<Link to="/activity-logs" className="link" style={{ fontSize: 13 }}>All activity →</Link>}>
-              {data.recentActivity.length === 0 ? (
-                <p className="muted" style={{ margin: 0 }}>No activity yet.</p>
-              ) : (
-                <ul className="list-plain timeline">
-                  {data.recentActivity.map((a) => (
-                    <li key={a.id}>
-                      <span style={{ fontSize: 13 }}>{a.description || a.label}</span>
-                      <span className="meta">{a.user?.name || 'System'} · {formatDateTime(a.createdAt)}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Card>
-          </div>
-
-          <Card title="Department overview" className="mt-16 dashboard-department-card">
-            <p className="dashboard-section-intro">Compare team size, task progress, and deadlines across departments.</p>
-            <DepartmentChart rows={data.departmentOverview} />
-            <div className="table-wrap dashboard-overview-table">
-              <table className="table dashboard-data-table dashboard-data-table--department">
-                <thead>
-                  <tr><th>Department</th><th>Employees</th><th>Total tasks</th><th>Pending tasks</th><th>Completed tasks</th><th>Open tasks</th><th>In progress</th><th>Overdue</th><th>Due today</th><th>Completed this month</th><th>Active projects</th></tr>
-                </thead>
-                <tbody>
-                  {data.departmentOverview.map((d) => (
-                    <tr key={d.id ?? 'none'}>
-                      <td style={{ fontWeight: 600 }}>{d.name}</td>
-                      <td>{d.employees}</td>
-                      <td>{d.totalTasks}</td>
-                      <td>{d.pendingTasks}</td>
-                      <td>{d.completedTasks}</td>
-                      <td>{d.openTasks}</td>
-                      <td>{d.inProgress}</td>
-                      <td className={d.overdue ? 'overdue-text' : ''}>{d.overdue}</td>
-                      <td>{d.dueToday}</td>
-                      <td>{d.completedThisMonth}</td>
-                      <td>{d.activeProjects}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <p className="muted dashboard-helper">
-              A task counts towards its own department, or its assignee's department when it has none.
-            </p>
-          </Card>
-
-          <Card title="Employee workload" className="mt-16">
-            <WorkloadChart rows={data.employeeWorkload.filter((e) => e.open > 0).slice(0, 15)} />
-            <div className="table-wrap" style={{ marginTop: 12 }}>
-              <table className="table dashboard-data-table dashboard-data-table--workload">
-                <thead>
-                  <tr><th>Employee</th><th>Department</th><th>Open</th><th>Pending</th><th>In progress</th><th>Overdue</th><th>Due today</th><th>Completed this month</th></tr>
-                </thead>
-                <tbody>
-                  {data.employeeWorkload.map((e) => (
-                    <tr key={e.id}>
-                      <td>
-                        <Link to={`/tasks?assigneeId=${e.id}`} className="link">{e.name}</Link>
-                        {e.designation && <div className="muted" style={{ fontSize: 12 }}>{e.designation}</div>}
-                      </td>
-                      <td className="muted">{e.department || '—'}</td>
-                      <td style={{ fontWeight: 600 }}>{e.open}</td>
-                      <td>{e.pending}</td>
-                      <td>{e.inProgress}</td>
-                      <td className={e.overdue ? 'overdue-text' : ''}>{e.overdue}</td>
-                      <td>{e.dueToday}</td>
-                      <td>{e.completedThisMonth}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {(data.unassignedOpenTasks > 0 || data.openTasksOnInactiveEmployees > 0) && (
-              <p className="muted" style={{ fontSize: 12, margin: '8px 0 0' }}>
-                Not shown above: {data.unassignedOpenTasks} unassigned open task(s)
-                {data.openTasksOnInactiveEmployees > 0 && `, ${data.openTasksOnInactiveEmployees} open task(s) assigned to inactive employees`}.
-              </p>
-            )}
-          </Card>
-        </>
-      )}
+    <div className="dashboard-workflow-grid reference-workflow">
+      <Card title="Task Workflow Pipeline" action={<Link to="/tasks" className="link">Open Tasks</Link>}>
+        <p className="dashboard-section-intro">To Do → In Progress → Review → Completed</p>
+        <div className="workflow-chart"><ResponsiveContainer width="100%" height="100%"><BarChart data={workflow} margin={{ top: 8, right: 10, left: -15, bottom: 0 }}>
+          <CartesianGrid stroke={GRID} strokeDasharray="3 3" vertical={false}/><XAxis dataKey="stage" tick={AXIS} axisLine={false} tickLine={false}/><YAxis allowDecimals={false} tick={AXIS} axisLine={false} tickLine={false}/><Tooltip contentStyle={tooltipStyle}/><Bar dataKey="count" name="Tasks" radius={[6,6,0,0]}>{workflow.map((r) => <Cell key={r.stage} fill={r.fill}/>)}</Bar>
+        </BarChart></ResponsiveContainer></div>
+      </Card>
+      <Card title="⚠ Priority Alerts" action={<span className="reference-overdue-count">{k.overdueTasks} Overdue</span>}>
+        <div className="reference-alerts">
+          {overdue.slice(0, 2).map((task) => <Link className="reference-alert reference-alert-danger" key={task.id} to={`/tasks/${task.id}`}><strong>{task.title}</strong><span>Overdue · Due {formatDate(task.dueDate)} · {task.assignee?.name || 'Unassigned'}</span></Link>)}
+          {!overdue.length && <div className="reference-alert"><strong>No overdue tasks</strong><span>All open task deadlines are on track.</span></div>}
+          {(data.pendingApprovals?.tasks || []).slice(0, 1).map((task) => <Link className="reference-alert" key={`review-${task.id}`} to={`/tasks/${task.id}`}><b>Pending Review</b><span>{task.title} awaiting review</span></Link>)}
+          {!(data.pendingApprovals?.tasks || []).length && <Link className="reference-alert" to="/content/approvals"><b>Pending Review</b><span>{k.pendingApprovalContent} content item(s) awaiting review</span></Link>}
+        </div>
+      </Card>
     </div>
-  );
-}
 
-function Kpi({ label, value, sub, tone = '', to }) {
-  const body = (
-    <>
-      <div className="kpi-value">{value}</div>
-      <div className="kpi-label">{label}</div>
-      {sub && <div className="kpi-sub">{sub}</div>}
-    </>
-  );
-  return to ? (
-    <Link to={to} className={`kpi kpi-${tone}`}>{body}</Link>
-  ) : (
-    <div className={`kpi kpi-${tone}`}>{body}</div>
-  );
-}
+    <Card title={<span className="monitoring-title"><span className="monitoring-title-icon"><UsersRound size={17} aria-hidden="true" /></span><span>Employee Work Monitoring</span></span>} className="reference-monitoring" action={<div className="reference-monitoring-filters"><label><Search size={16} aria-hidden="true" /><input value={search} onChange={(e) => {setSearch(e.target.value);setPage(1);}} placeholder="Search employee…" aria-label="Search employee"/></label><select value={department} onChange={(e) => {setDepartment(e.target.value);setPage(1);}} aria-label="Filter department"><option value="">All departments</option>{(data.departmentOverview || []).filter((d) => d.id != null).map((d) => <option key={d.id} value={d.name}>{d.name}</option>)}</select></div>}>
+      <p className="monitoring-subtitle">Employee workloads, task progress, and attendance status</p>
+      <div className="table-wrap"><table className="table reference-monitoring-table"><thead><tr>
+        {[['name','EMPLOYEE'],['department','DEPARTMENT'],['open','ASSIGNED'],['inProgress','IN PROGRESS'],['completed','COMPLETED'],['overdue','OVERDUE']].map(([field, label]) => {
+          const SortIcon = sort.key !== field ? ArrowUpDown : sort.direction === 'asc' ? ArrowUp : ArrowDown;
+          return <th key={field} aria-sort={sort.key === field ? (sort.direction === 'asc' ? 'ascending' : 'descending') : undefined}><button type="button" onClick={() => setSort((s) => ({ key: field, direction: s.key === field && s.direction === 'desc' ? 'asc' : 'desc' }))}>{label}<SortIcon size={13} aria-hidden="true" /></button></th>;
+        })}<th>STATUS</th><th>ACTION</th>
+      </tr></thead><tbody>{visible.map((p) => <tr key={p.id}><td><Link to={`/tasks?assigneeId=${p.id}`} className="employee-cell"><span className="employee-avatar">{p.name.split(/\s+/).map((n) => n[0]).slice(0,2).join('')}</span><span><strong>{p.name}</strong><small>{p.designation || 'Team member'}</small></span></Link></td><td>{p.department || '—'}</td><td>{p.open}</td><td>{p.inProgress}</td><td>{p.completed}</td><td className={p.overdue ? 'overdue-text' : ''}>{p.overdue}</td><td><span className={`attendance-state ${p.attendanceStatus === 'Working' ? 'is-working' : ''}`}>{p.attendanceStatus || 'Not checked in'}</span></td><td><Link className="link" to={`/tasks?assigneeId=${p.id}`}>Inspect</Link></td></tr>)}{!visible.length && <tr><td colSpan="8" className="empty">No employees match these filters.</td></tr>}</tbody></table></div>
+      <div className="reference-pagination"><span>Showing {people.length ? (page - 1) * pageSize + 1 : 0}–{Math.min(page * pageSize, people.length)} of {people.length} employees</span><div><button disabled={page <= 1} onClick={() => setPage(page - 1)}>Prev</button><b>{page} / {pages}</b><button disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</button></div></div>
+    </Card>
 
-function TaskList({ tasks, empty, showDate = false }) {
-  if (!tasks.length) return <p className="muted" style={{ margin: 0 }}>{empty}</p>;
-  return (
-    <ul className="list-plain">
-      {tasks.map((t) => (
-        <li key={t.id} className="row-between">
-          <span style={{ minWidth: 0 }}>
-            <Link to={`/tasks/${t.id}`} className="link">{t.title}</Link>
-            <span className="muted" style={{ fontSize: 12 }}>
-              {' · '}{t.assignee?.name || 'Unassigned'}{t.client ? ` · ${t.client.name}` : ''}
-            </span>
-          </span>
-          <span style={{ whiteSpace: 'nowrap' }}>
-            <Pill map={PRIORITY} value={t.priority} />{' '}
-            {showDate ? <span className="muted" style={{ fontSize: 12 }}>{formatDate(t.dueDate)}</span> : <Pill map={TASK_STATUS} value={t.status} />}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function DepartmentChart({ rows }) {
-  const chartRows = rows.filter((d) => d.openTasks || d.completedThisMonth);
-  if (!chartRows.length) return <p className="muted" style={{ margin: 0 }}>No open or recently completed tasks to chart.</p>;
-  return (
-    <div className="dashboard-chart department-chart" style={{ width: '100%', height: 260 }}>
-      <ResponsiveContainer>
-        <BarChart data={chartRows} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
-          <CartesianGrid stroke={GRID} vertical={false} />
-          <XAxis dataKey="name" tick={AXIS} stroke={GRID} interval={0} angle={chartRows.length > 5 ? -20 : 0} textAnchor={chartRows.length > 5 ? 'end' : 'middle'} height={chartRows.length > 5 ? 60 : 30} />
-          <YAxis allowDecimals={false} tick={AXIS} stroke={GRID} />
-          <Tooltip {...tooltipStyle} />
-          <Legend wrapperStyle={{ fontSize: 12 }} />
-          <Bar dataKey="openTasks" name="Open" fill={SERIES.open} radius={[4, 4, 0, 0]} />
-          <Bar dataKey="overdue" name="Overdue" fill={SERIES.overdue} radius={[4, 4, 0, 0]} />
-          <Bar dataKey="completedThisMonth" name="Completed this month" fill={SERIES.completed} radius={[4, 4, 0, 0]} />
-        </BarChart>
-      </ResponsiveContainer>
+    <div className="reference-bottom-grid">
+      <Card title="Project Monitoring" action={<Link to="/projects" className="link">All</Link>}>
+        <div className="reference-project-list">{(data.projectMonitoring || []).map((project) => <Link to={`/projects/${project.id}`} className="reference-project" key={project.id}><div><strong>{project.name}</strong><span className={`project-status status-${project.status}`}>{project.status.replaceAll('_',' ')}</span></div><p>{project.client || 'No client'}{project.endDate ? ` · Due ${formatDate(project.endDate)}` : ''}</p><i><b style={{ width: `${project.progress}%` }}/></i></Link>)}{!data.projectMonitoring?.length && <p className="muted">No active projects to monitor.</p>}</div>
+      </Card>
+      <Card title="7-Day Attendance Trend" action={<Link to="/attendance" className="link">Details</Link>}>
+        <div className="reference-line-chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={data.attendanceTrend || []} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}><CartesianGrid stroke={GRID} strokeDasharray="3 3" vertical={false}/><XAxis dataKey="date" tick={AXIS} tickFormatter={(v) => new Date(`${v}T12:00:00`).toLocaleDateString(undefined,{weekday:'short'})} axisLine={false}/><YAxis allowDecimals={false} tick={AXIS} axisLine={false}/><Tooltip contentStyle={tooltipStyle}/><Area dataKey="present" name="Employees present" type="monotone" stroke="#69cf8c" fill="#69cf8c" fillOpacity={0.12}/><Line dataKey="missedLogout" name="Missed logout" type="monotone" stroke="#f5b957" strokeWidth={2}/></AreaChart></ResponsiveContainer></div>
+      </Card>
+      <Card title="Recent Activity" action={<Link to="/activity-logs" className="link">Full Log</Link>}>
+        <ul className="reference-activity">{(data.recentActivity || []).slice(0, 6).map((a) => <li key={a.id}><i/><div><p><strong>{a.userName || 'System'}</strong> {a.action || 'updated a record'}</p><span>{a.description || `${a.entity_type || 'Record'} ${a.entity_id || ''}`}</span><small>{formatDateTime(a.createdAt)}</small></div></li>)}{!data.recentActivity?.length && <li className="muted">No recent activity.</li>}</ul>
+      </Card>
     </div>
-  );
+  </div>;
 }
 
-function WorkloadChart({ rows }) {
-  if (!rows.length) return <p className="muted" style={{ margin: 0 }}>No open tasks assigned to anyone.</p>;
-  // Stack segments must not overlap, or the bar would exceed the real total:
-  // an overdue task can also be in progress. Overdue ⊂ open, so split open work
-  // into overdue and on-track only; the table below shows the other measures.
-  const data = rows.map((e) => ({ name: e.name, overdue: e.overdue, onTrack: e.open - e.overdue }));
-  return (
-    <div style={{ width: '100%', height: Math.max(180, rows.length * 30 + 50) }}>
-      <ResponsiveContainer>
-        <BarChart data={data} layout="vertical" margin={{ top: 4, right: 12, left: 8, bottom: 0 }}>
-          <CartesianGrid stroke={GRID} horizontal={false} />
-          <XAxis type="number" allowDecimals={false} tick={AXIS} stroke={GRID} />
-          <YAxis type="category" dataKey="name" width={130} tick={AXIS} stroke={GRID} />
-          <Tooltip {...tooltipStyle} />
-          <Legend wrapperStyle={{ fontSize: 12 }} />
-          <Bar dataKey="overdue" stackId="w" name="Overdue" fill={SERIES.overdue} />
-          <Bar dataKey="onTrack" stackId="w" name="Open, on track" fill={SERIES.open} radius={[0, 4, 4, 0]} />
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
-  );
+function Metric({ value, label, sub, color, to }) { return <Link to={to} className={`reference-metric accent-${color}`}><strong>{value}</strong><span>{label}</span><small>{sub}</small></Link>; }
+
+function departmentCards(rows) {
+  const catalog = [
+    { match: 'smm', short: 'SMM', title: 'Social Media Marketing' },
+    { match: 'seo', short: 'SEO', title: 'Search Engine Optimization' },
+    { match: 'web development', short: 'WEB', title: 'Web Development' },
+    { match: 'videography', short: 'VDO', title: 'Videography & Shoots' },
+    { match: 'video editing', short: 'EDT', title: 'Video Editing & Post' },
+  ];
+  return catalog
+    .map((spec) => {
+      const row = rows.find((d) => d.id != null && String(d.name || '').trim().toLowerCase() === spec.match);
+      if (!row) return null;
+      return {
+        id: row.id,
+        key: spec.short,
+        short: spec.short,
+        name: spec.title,
+        employees: row.employees || 0,
+        totalTasks: row.totalTasks || 0,
+        inProgress: row.inProgress || 0,
+        completedTasks: row.completedTasks || 0,
+        overdue: row.overdue || 0,
+      };
+    })
+    .filter(Boolean);
 }

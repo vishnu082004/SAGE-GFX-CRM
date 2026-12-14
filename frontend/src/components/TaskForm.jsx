@@ -93,7 +93,12 @@ export default function TaskForm({ task, defaults = {}, onClose, onSaved }) {
   const visibleProjects = clientId
     ? options.projects.filter((p) => String(p.clientId) === clientId)
     : options.projects;
-  const visibleDepartments = hasRole('admin') ? options.departments : options.departments.filter((department) => department.id === user?.department?.id);
+  const isSmmUser = (user?.department?.name || '').trim().toLowerCase() === 'smm';
+  const visibleDepartments = hasRole('admin')
+    ? options.departments
+    : isSmmUser
+      ? options.departments.filter((d) => ['smm', 'video editing', 'videography'].includes(d.name.toLowerCase()))
+      : options.departments.filter((department) => department.id === user?.department?.id);
 
   function onClientChange(e) {
     const next = e.target.value;
@@ -111,12 +116,15 @@ export default function TaskForm({ task, defaults = {}, onClose, onSaved }) {
 
   async function onSubmit(values) {
     setServerError(null);
+    const editableValues = { ...values };
+    delete editableValues.status;
     const payload = {
-      ...values,
-      clientId: idOrNull(values.clientId),
-      projectId: idOrNull(values.projectId),
-      departmentId: idOrNull(values.departmentId),
-      assigneeId: idOrNull(values.assigneeId),
+      ...editableValues,
+      ...(isEdit ? {} : { status: 'to_do' }),
+      clientId: idOrNull(editableValues.clientId),
+      projectId: idOrNull(editableValues.projectId),
+      departmentId: idOrNull(editableValues.departmentId),
+      assigneeId: idOrNull(editableValues.assigneeId),
     };
     try {
       const saved = isEdit ? await tasksApi.update(task.id, payload) : await tasksApi.create(payload);
@@ -140,9 +148,10 @@ export default function TaskForm({ task, defaults = {}, onClose, onSaved }) {
 
   return (
     <Modal
-      title={isEdit ? `Edit ${task.title}` : 'New task'}
+      title={isEdit ? `Edit ${task.title}` : 'Create & Assign Task'}
       onClose={onClose}
       width={640}
+      className="reference-form-modal"
       footer={
         <>
           <button type="button" className="btn" onClick={onClose} disabled={isSubmitting}>Cancel</button>
@@ -158,49 +167,33 @@ export default function TaskForm({ task, defaults = {}, onClose, onSaved }) {
 
       <form id="task-form" onSubmit={handleSubmit(onSubmit)} noValidate>
         <div className="field">
-          <label htmlFor="t-title">Title *</label>
+          <label htmlFor="t-title">Task Title *</label>
           <input id="t-title" className="input" aria-invalid={!!errors.title} {...register('title')} />
           {err('title')}
         </div>
 
         <div className="grid-2">
-          {select('t-client', 'Client', 'clientId', options.clients, '— No client —', { onChange: onClientChange })}
           {select('t-project', 'Project', 'projectId', visibleProjects, '— No project —')}
-        </div>
-
-        <div className="grid-2">
-          {select('t-assignee', 'Assignee', 'assigneeId', users, '— Unassigned —')}
           {select('t-dept', 'Department', 'departmentId', visibleDepartments, '— None —')}
         </div>
 
         <div className="grid-2">
+          {select('t-assignee', 'Assignee', 'assigneeId', users, '— Unassigned —')}
           <div className="field">
             <label htmlFor="t-priority">Priority</label>
             <select id="t-priority" className="select" {...register('priority')}>
               {optionsOf(PRIORITY).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
           </div>
-          <div className="field">
-            <label htmlFor="t-status">Status</label>
-            <select id="t-status" className="select" {...register('status')}>
-              {optionsOf(TASK_STATUS).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </select>
-          </div>
         </div>
 
-        <div className="grid-2">
-          <div className="field">
-            <label htmlFor="t-start">Start date</label>
-            <input id="t-start" type="date" className="input" {...register('startDate')} />
+        <div className="field">
+          <label htmlFor="t-due">Due Date</label>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <input id="t-due" type="date" className="input" aria-invalid={!!errors.dueDate} {...register('dueDate')} />
+            <input type="time" className="input" style={{ maxWidth: 120 }} aria-label="Due time" {...register('dueTime')} />
           </div>
-          <div className="field">
-            <label htmlFor="t-due">Due date (deadline)</label>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <input id="t-due" type="date" className="input" aria-invalid={!!errors.dueDate} {...register('dueDate')} />
-              <input type="time" className="input" style={{ maxWidth: 120 }} aria-label="Due time" {...register('dueTime')} />
-            </div>
-            {err('dueDate')}
-          </div>
+          {err('dueDate')}
         </div>
 
         <div className="field">
@@ -208,17 +201,15 @@ export default function TaskForm({ task, defaults = {}, onClose, onSaved }) {
           <textarea id="t-desc" className="textarea" {...register('description')} />
         </div>
 
-        <div className="field">
-          <label htmlFor="t-notes">Notes</label>
-          <textarea id="t-notes" className="textarea" style={{ minHeight: 60 }} {...register('notes')} />
-        </div>
-
-        <div className="field" style={{ marginBottom: 0 }}>
-          <label htmlFor="t-code">Task code</label>
-          <input id="t-code" className="input" {...register('taskCode')} />
-          {!isEdit && <span className="hint">Leave blank to generate one automatically.</span>}
-          {err('taskCode')}
-        </div>
+        <details className="reference-form-advanced"><summary>More details</summary>
+          {select('t-client', 'Client', 'clientId', options.clients, '— No client —', { onChange: onClientChange })}
+          <div className="grid-2">
+            <label className="field" htmlFor="t-start">Start Date<input id="t-start" type="date" className="input" {...register('startDate')} /></label>
+            <div className="field"><label>Status workflow</label><span className="hint">New tasks start in To Do. The assigned employee updates status during execution.</span></div>
+          </div>
+          <div className="field"><label htmlFor="t-notes">Notes</label><textarea id="t-notes" className="textarea" {...register('notes')} /></div>
+          <div className="field" style={{ marginBottom: 0 }}><label htmlFor="t-code">Task code</label><input id="t-code" className="input" {...register('taskCode')} />{!isEdit && <span className="hint">Leave blank to generate one automatically.</span>}{err('taskCode')}</div>
+        </details>
       </form>
     </Modal>
   );

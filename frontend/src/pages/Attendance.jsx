@@ -16,7 +16,6 @@ import {
   todayKey,
 } from '../utils/format';
 import Pill from '../components/Pill';
-import Stat from '../components/Stat';
 import Pagination from '../components/Pagination';
 import CorrectSessionDialog from '../components/CorrectSessionDialog';
 import { Loading } from '../components/States';
@@ -41,10 +40,8 @@ export default function Attendance() {
     <div>
       <div className="page-head">
         <div>
-          <h1>Attendance</h1>
-          <p className="muted" style={{ margin: '4px 0 0', fontSize: 14 }}>
-            Recorded automatically from employee logins and logouts.
-          </p>
+          <h1>Attendance Overview</h1>
+          <p className="muted" style={{ margin: '4px 0 0', fontSize: 14 }}>Daily check-ins, working status, and exception monitoring</p>
         </div>
       </div>
 
@@ -86,6 +83,7 @@ function DailyView({ departments }) {
   const [departmentId, setDepartmentId] = useState('');
   const [status, setStatus] = useState('');
   const [data, setData] = useState(null);
+  const [monthlyRows, setMonthlyRows] = useState([]);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -93,7 +91,13 @@ function DailyView({ departments }) {
     setLoading(true);
     setError(null);
     try {
-      setData(await attendanceApi.daily({ date, ...(departmentId ? { departmentId } : {}) }));
+      const params = { ...(departmentId ? { departmentId } : {}) };
+      const [dailyData, monthlyData] = await Promise.all([
+        attendanceApi.daily({ date, ...params }),
+        attendanceApi.monthly({ month: date.slice(0, 7), ...params }),
+      ]);
+      setData(dailyData);
+      setMonthlyRows(monthlyData.rows || []);
     } catch (err) {
       setError(apiErrorMessage(err, 'Could not load daily attendance'));
     } finally {
@@ -137,43 +141,25 @@ function DailyView({ departments }) {
 
       {data && (
         <>
-          <div className="stats">
-            <Stat value={data.summary.employees} label="Employees" />
-            <Stat value={data.summary.present} label="Present" />
-            <Stat value={data.summary.active} label="Logged in now" />
-            <Stat value={data.summary.absent} label={data.date === todayKey() ? 'Not logged in' : 'Absent'} />
-            <Stat value={data.summary.missedLogout} label="Missed logouts" warn={data.summary.missedLogout > 0} />
-          </div>
-
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Employee</th>
-                  <th>Status</th>
-                  <th>First login</th>
-                  <th>Last logout</th>
-                  <th>Worked</th>
-                  <th>Sessions</th>
-                </tr>
-              </thead>
+          <div className="table-wrap attendance-reference-table-wrap">
+            <table className="table attendance-reference-table">
+              <thead><tr><th>Employee</th><th>Department</th><th>Check-in</th><th>Monthly Rate</th><th>Status</th><th>Action</th></tr></thead>
               <tbody>
                 {rows.length === 0 && <tr><td colSpan={6} className="empty">No employees match.</td></tr>}
-                {rows.map((r) => (
-                  <tr key={r.user.id} className={r.status === 'missed_logout' ? 'row-warning' : ''}>
-                    <td>
-                      <Link to={`/attendance/employees/${r.user.id}`} className="link">{r.user.name}</Link>
-                      <div className="muted" style={{ fontSize: 12 }}>
-                        {[r.user.employeeCode, r.user.department?.name].filter(Boolean).join(' · ')}
-                      </div>
-                    </td>
-                    <td><Pill map={ATTENDANCE_STATUS} value={r.status} /></td>
-                    <td>{formatTime(r.firstLoginAt)}</td>
-                    <td>{r.status === 'active' ? <span className="muted">In session</span> : formatTime(r.lastLogoutAt)}</td>
-                    <td>{r.sessionCount ? formatMinutes(r.workedMinutes) : '—'}</td>
-                    <td>{r.sessionCount || '—'}</td>
-                  </tr>
-                ))}
+                {rows.map((r) => {
+                  const month = monthlyRows.find((row) => row.user.id === r.user.id);
+                  const assessed = (month?.presentDays || 0) + (month?.absentDays || 0);
+                  const rate = assessed ? `${Math.round((month.presentDays / assessed) * 100)}%` : '?';
+                  const label = ({ active: 'Working', present: 'Present', missed_logout: 'Late', absent: 'Absent', not_logged_in: 'Absent', off: 'Off', not_joined: 'Not joined', upcoming: 'Upcoming' })[r.status] || r.status;
+                  const initials = r.user.name.split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase();
+                  return <tr key={r.user.id} className={r.status === 'missed_logout' ? 'row-warning' : ''}>
+                    <td><Link to={`/attendance/employees/${r.user.id}`} className="attendance-employee-link"><span className="attendance-avatar">{initials}</span><strong>{r.user.name}</strong></Link></td>
+                    <td>{r.user.department?.name || '?'}</td>
+                    <td>{formatTime(r.firstLoginAt)}</td><td>{rate}</td>
+                    <td><span className={`attendance-status attendance-status-${r.status}`}>{label}</span></td>
+                    <td><Link to={`/attendance/employees/${r.user.id}`} className="attendance-inspect-link">Inspect</Link></td>
+                  </tr>;
+                })}
               </tbody>
             </table>
           </div>

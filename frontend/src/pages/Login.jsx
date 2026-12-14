@@ -3,10 +3,11 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, LogIn } from 'lucide-react';
+import { Eye, EyeOff, LogIn, Shield, UserRound } from 'lucide-react';
 
 import useAuth from '../hooks/useAuth';
 import { apiErrorMessage } from '../services/api';
+import { safeAppPath } from '../utils/format';
 import { BrandLogo, PageLoader, Spinner } from '../components/States';
 import ThemeToggle from '../components/ThemeToggle';
 import { useTheme } from '../context/ThemeContext';
@@ -17,6 +18,21 @@ const schema = z.object({
   identifier: z.string().trim().min(1, 'Username or email is required'),
   password: z.string().min(1, 'Password is required'),
 });
+
+const ACCOUNT_PORTALS = [
+  {
+    key: 'admin',
+    label: 'Admin',
+    icon: Shield,
+    hint: 'Sign in to your Admin workspace.',
+  },
+  {
+    key: 'employee',
+    label: 'Employee',
+    icon: UserRound,
+    hint: 'Sign in to your employee workspace.',
+  },
+];
 
 export default function Login() {
   const { login, isAuthenticated, initialising, apiStatus, apiError, retryApi } = useAuth();
@@ -39,7 +55,6 @@ export default function Login() {
     defaultValues: { identifier: '', password: '' },
   });
 
-  const from = location.state?.from?.pathname || '/';
   const cooldownSeconds = retryAt ? Math.max(0, Math.ceil((retryAt - now) / 1000)) : 0;
 
   useEffect(() => {
@@ -73,7 +88,7 @@ export default function Login() {
     );
   }
   if (isAuthenticated) {
-    return <Navigate to={from} replace />;
+    return <Navigate to="/" replace />;
   }
 
   async function onSubmit(values) {
@@ -82,7 +97,8 @@ export default function Login() {
     setFormError(null);
     try {
       await login(values.identifier, values.password, accountType);
-      navigate(from, { replace: true });
+      const returnTo = location.state?.from ? `${location.state.from.pathname || ''}${location.state.from.search || ''}` : '';
+      navigate(safeAppPath(returnTo) || '/', { replace: true });
     } catch (err) {
       // Whatever the backend says — it deliberately does not reveal whether the
       // username or the password was the wrong part.
@@ -99,6 +115,12 @@ export default function Login() {
       submitLock.current = false;
     }
   }
+
+  const activePortal = ACCOUNT_PORTALS.find((p) => p.key === accountType);
+  const portalHint = activePortal
+    ? activePortal.hint
+    : 'Sign in with an employee account in SEO, Web Development, Designing, or Videography.';
+  const isEmployeePortal = accountType === 'employee';
 
   return (
     <div className="auth-page">
@@ -121,12 +143,23 @@ export default function Login() {
         <form className="auth-card" onSubmit={handleSubmit(onSubmit)} noValidate>
           <BrandLogo onDark={theme === 'dark'} className="auth-mobile-brand" />
           <h1>Sign in</h1>
-          <p className="muted" style={{ margin: '0 0 16px', fontSize: 14 }}>Choose your account type to continue.</p>
+          <p className="muted" style={{ margin: '0 0 14px', fontSize: 14 }}>Choose Admin or Employee to continue.</p>
 
           <div className="segmented auth-account-types" role="group" aria-label="Account type">
-            <button type="button" className={accountType === 'admin' ? 'active' : ''} aria-pressed={accountType === 'admin'} onClick={() => setAccountType('admin')}>Admin</button>
-            <button type="button" className={accountType === 'employee' ? 'active' : ''} aria-pressed={accountType === 'employee'} onClick={() => setAccountType('employee')}>Employee</button>
+            {ACCOUNT_PORTALS.map(({ key, label, icon: Icon }) => (
+              <button
+                key={key}
+                type="button"
+                className={accountType === key ? 'active' : ''}
+                aria-pressed={accountType === key}
+                onClick={() => { setAccountType(key); setFormError(null); }}
+              >
+                <Icon size={15} /> {label}
+              </button>
+            ))}
           </div>
+
+          <p className="auth-account-hint">{portalHint}</p>
 
           {formError && (
             <div role="alert" className="alert alert-error">
@@ -176,7 +209,7 @@ export default function Login() {
             {isSubmitting ? <Spinner /> : <LogIn size={16} />}
             {isSubmitting ? 'Signing in…' : cooldownSeconds > 0 ? `Try again in ${cooldownSeconds}s` : 'Sign in'}
           </button>
-          {accountType === 'employee' && <p className="auth-register-link">First time here? <Link to="/register">Register as an employee</Link></p>}
+          {isEmployeePortal && <p className="auth-register-link">First time here? <Link to="/register">Register as an employee</Link></p>}
         </form>
       </main>
     </div>

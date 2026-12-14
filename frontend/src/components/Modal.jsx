@@ -7,7 +7,7 @@ import { X } from 'lucide-react';
  * modals hold half-typed forms, and a stray click losing the work is worse
  * than an extra click on Cancel. Focus returns to what opened it on close.
  */
-export default function Modal({ title, onClose, children, footer, width }) {
+export default function Modal({ title, onClose, children, footer, width, className = '', backdropClassName = '' }) {
   const panelRef = useRef(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -41,9 +41,9 @@ export default function Modal({ title, onClose, children, footer, width }) {
   }, []);
 
   return (
-    <div className="modal-backdrop" role="presentation">
+    <div className={`modal-backdrop${backdropClassName ? ` ${backdropClassName}` : ''}`} role="presentation">
       <div
-        className="modal"
+        className={`modal${className ? ` ${className}` : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}

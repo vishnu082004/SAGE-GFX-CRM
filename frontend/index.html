@@ -3,20 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https: ws://localhost:5173 ws://127.0.0.1:5173; base-uri 'self'; form-action 'self'; object-src 'none';"
+    />
     <meta name="theme-color" content="#0b0b0f" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <link rel="apple-touch-icon" href="/favicon-192.png" />
     <title>Sage GFX CRM</title>
-    <script>
-      // Apply the saved theme before first paint (mirrors ThemeContext).
-      (function () {
-        var pref = 'system';
-        try { pref = localStorage.getItem('sage_crm_theme') || 'system'; } catch (e) {}
-        var dark = pref === 'dark' || (pref !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-        document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <noscript>SAGE CRM needs JavaScript enabled.</noscript>

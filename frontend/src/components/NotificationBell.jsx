@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bell, CheckCheck } from 'lucide-react';
+import { Bell, BellOff, Check, CheckCheck, ChevronRight } from 'lucide-react';
 
 import notificationsApi, { NOTIFICATIONS_CHANGED, announceNotificationsChanged } from '../services/notificationsApi';
 import { NOTIFICATION_TYPE } from '../constants/labels';
@@ -11,7 +11,10 @@ import { safeAppPath } from '../utils/format';
 const POLL_MS = 60000;
 
 function timeAgo(value) {
-  const s = Math.floor((Date.now() - new Date(value).getTime()) / 1000);
+  if (!value) return '';
+  const ts = new Date(value).getTime();
+  if (Number.isNaN(ts)) return '';
+  const s = Math.max(0, Math.floor((Date.now() - ts) / 1000));
   if (s < 60) return 'just now';
   if (s < 3600) return `${Math.floor(s / 60)}m ago`;
   if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
@@ -24,9 +27,12 @@ function timeAgo(value) {
  */
 export default function NotificationBell() {
   const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState('all');
   const [count, setCount] = useState(0);
   const [items, setItems] = useState(null);
   const [error, setError] = useState(null);
+  const [markingAll, setMarkingAll] = useState(false);
+  const [busyId, setBusyId] = useState(null);
   const panelRef = useRef(null);
   const navigate = useNavigate();
 
@@ -34,16 +40,18 @@ export default function NotificationBell() {
     notificationsApi.unreadCount().then(setCount).catch(() => {});
   }, []);
 
-  const loadRecent = useCallback(async () => {
+  const loadRecent = useCallback(async (activeTab = tab) => {
     try {
-      const data = await notificationsApi.list({ limit: 8 });
+      const params = { limit: 10 };
+      if (activeTab === 'unread') params.status = 'unread';
+      const data = await notificationsApi.list(params);
       setItems(data.notifications);
       setCount(data.unreadCount);
       setError(null);
     } catch {
       setError('Could not load notifications');
     }
-  }, []);
+  }, [tab]);
 
   useEffect(() => {
     refreshCount();
@@ -60,7 +68,7 @@ export default function NotificationBell() {
 
   useEffect(() => {
     if (!open) return undefined;
-    loadRecent();
+    loadRecent(tab);
     const onDocClick = (e) => {
       if (panelRef.current && !panelRef.current.contains(e.target)) setOpen(false);
     };
@@ -71,7 +79,7 @@ export default function NotificationBell() {
       document.removeEventListener('mousedown', onDocClick);
       document.removeEventListener('keydown', onKey);
     };
-  }, [open, loadRecent]);
+  }, [open, tab, loadRecent]);
 
   async function openItem(n) {
     if (!n.isRead) {
@@ -83,10 +91,36 @@ export default function NotificationBell() {
     if (safeAppPath(n.link)) navigate(safeAppPath(n.link));
   }
 
+  async function markSingleRead(e, n) {
+    e.stopPropagation();
+    if (n.isRead || busyId) return;
+    setBusyId(n.id);
+    try {
+      const result = await notificationsApi.markRead(n.id);
+      setCount(result.unreadCount);
+      setItems((prev) => (prev
+        ? (tab === 'unread' ? prev.filter((item) => item.id !== n.id) : prev.map((item) => (item.id === n.id ? { ...item, isRead: true } : item)))
+        : prev));
+      announceNotificationsChanged();
+    } catch {
+      // Keep UI state intact if network request fails.
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function markAll() {
-    await notificationsApi.markAllRead().catch(() => {});
-    announceNotificationsChanged();
-    loadRecent();
+    if (markingAll) return;
+    setMarkingAll(true);
+    try {
+      await notificationsApi.markAllRead();
+      announceNotificationsChanged();
+      await loadRecent(tab);
+    } catch {
+      setError('Could not mark all notifications as read');
+    } finally {
+      setMarkingAll(false);
+    }
   }
 
   return (
@@ -97,6 +131,7 @@ export default function NotificationBell() {
         onClick={() => setOpen((v) => !v)}
         aria-label={count ? `Notifications, ${count} unread` : 'Notifications'}
         aria-expanded={open}
+        aria-haspopup="dialog"
       >
         <Bell size={18} />
         {count > 0 && <span className="bell-badge">{count > 99 ? '99+' : count}</span>}
@@ -105,37 +140,90 @@ export default function NotificationBell() {
       {open && (
         <div className="bell-panel" role="dialog" aria-label="Notifications">
           <div className="bell-head">
-            <strong>Notifications</strong>
+            <div className="bell-head-title">
+              <strong>Notifications</strong>
+              {count > 0 && <span className="bell-head-count">{count} unread</span>}
+            </div>
             {count > 0 && (
-              <button type="button" className="btn btn-sm" onClick={markAll}>
-                <CheckCheck size={13} /> Mark all read
+              <button type="button" className="btn btn-sm bell-mark-all" onClick={markAll} disabled={markingAll}>
+                <CheckCheck size={13} /> {markingAll ? 'Updating…' : 'Mark all read'}
               </button>
             )}
           </div>
 
-          {error && <p className="muted" style={{ padding: 12, margin: 0 }}>{error}</p>}
-          {!error && items === null && <div style={{ padding: 12 }}><Loading /></div>}
-          {items && items.length === 0 && <p className="muted" style={{ padding: 12, margin: 0 }}>You’re all caught up.</p>}
+          <div className="bell-tabs" role="tablist" aria-label="Filter notifications">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'all'}
+              className={`bell-tab${tab === 'all' ? ' active' : ''}`}
+              onClick={() => setTab('all')}
+            >
+              All
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'unread'}
+              className={`bell-tab${tab === 'unread' ? ' active' : ''}`}
+              onClick={() => setTab('unread')}
+            >
+              Unread{count > 0 ? ` (${count > 99 ? '99+' : count})` : ''}
+            </button>
+          </div>
 
-          {items && items.length > 0 && (
+          {error && (
+            <div className="bell-state-box">
+              <p className="muted" style={{ margin: 0 }}>{error}</p>
+              <button type="button" className="btn btn-sm" onClick={() => loadRecent(tab)}>Retry</button>
+            </div>
+          )}
+
+          {!error && items === null && <div className="bell-state-box"><Loading /></div>}
+
+          {!error && items && items.length === 0 && (
+            <div className="bell-empty">
+              <BellOff size={20} aria-hidden="true" />
+              <strong>{tab === 'unread' ? 'No unread notifications' : 'You’re all caught up'}</strong>
+              <span>{tab === 'unread' ? 'Switch to All to see past updates.' : 'New assignments and approvals will appear here.'}</span>
+            </div>
+          )}
+
+          {!error && items && items.length > 0 && (
             <ul className="bell-list">
               {items.map((n) => (
-                <li key={n.id}>
-                  <button type="button" className={`bell-item${n.isRead ? '' : ' unread'}`} onClick={() => openItem(n)}>
+                <li key={n.id} className={`bell-item${n.isRead ? '' : ' unread'}`}>
+                  <button type="button" className="bell-item-main" onClick={() => openItem(n)}>
                     <span className="bell-item-top">
-                      <Pill map={NOTIFICATION_TYPE} value={n.type} />
-                      <span className="muted" style={{ fontSize: 11 }}>{timeAgo(n.createdAt)}</span>
+                      <span className="bell-item-meta">
+                        {!n.isRead && <span className="unread-dot" aria-label="Unread" />}
+                        <Pill map={NOTIFICATION_TYPE} value={n.type} />
+                      </span>
+                      <span className="bell-item-time">{timeAgo(n.createdAt)}</span>
                     </span>
                     <span className="bell-item-title">{n.title}</span>
+                    {n.message && <span className="bell-item-message">{n.message}</span>}
                   </button>
+                  {!n.isRead && (
+                    <button
+                      type="button"
+                      className="bell-read-btn"
+                      onClick={(e) => markSingleRead(e, n)}
+                      disabled={busyId === n.id}
+                      title="Mark as read"
+                      aria-label={`Mark "${n.title}" as read`}
+                    >
+                      <Check size={14} />
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
           )}
 
           <div className="bell-foot">
-            <Link to="/notifications" onClick={() => setOpen(false)} className="link" style={{ fontSize: 13 }}>
-              View all notifications
+            <Link to="/notifications" onClick={() => setOpen(false)} className="bell-foot-link">
+              View all notifications <ChevronRight size={14} aria-hidden="true" />
             </Link>
           </div>
         </div>

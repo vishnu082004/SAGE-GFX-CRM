@@ -28,6 +28,7 @@ class ProjectCreateSerializer(serializers.Serializer):
     clientId = PositiveIdField(label="Client", source="client_id")
     projectCode = OptionalTextField(max_length=20, label="Project code", source="project_code")
     departmentId = NullableIdField(source="department_id")
+    projectManagerId = NullableIdField(source="project_manager_id")
     startDate = OptionalDateField(label="Start date", source="start_date")
     endDate = OptionalDateField(label="End date", source="end_date")
     priority = EnumField(values=PRIORITIES, label="Priority", required=False)
@@ -42,6 +43,7 @@ class ProjectUpdateSerializer(UpdateFieldsSerializer):
     clientId = PositiveIdField(label="Client", required=False, source="client_id")
     projectCode = OptionalTextField(max_length=20, label="Project code", source="project_code")
     departmentId = NullableIdField(source="department_id")
+    projectManagerId = NullableIdField(source="project_manager_id")
     startDate = OptionalDateField(label="Start date", source="start_date")
     endDate = OptionalDateField(label="End date", source="end_date")
     priority = EnumField(values=PRIORITIES, label="Priority", required=False)
@@ -70,3 +72,10 @@ class ProjectListQuerySerializer(PagingQuerySerializer):
 
 class ProjectOptionsQuerySerializer(serializers.Serializer):
     clientId = PositiveIdField(required=False, source="client_id")
+
+
+class MilestoneSerializer(serializers.Serializer):
+    title = serializers.CharField(max_length=150, trim_whitespace=True)
+    dueDate = OptionalDateField(label="Due date", source="due_date")
+    notes = OptionalTextField(max_length=10000, label="Notes")
+    status = EnumField(values=("pending", "completed"), label="Status", required=False)

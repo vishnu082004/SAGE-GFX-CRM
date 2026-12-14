@@ -4,8 +4,18 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from .serializers import TaskAssignSerializer, TaskCommentSerializer, TaskCreateSerializer, TaskListQuerySerializer, TaskPrioritySerializer, TaskStatusSerializer, TaskUpdateSerializer
+from .serializers import (
+    DailyChecklistWriteSerializer,
+    TaskAssignSerializer,
+    TaskCommentSerializer,
+    TaskCreateSerializer,
+    TaskListQuerySerializer,
+    TaskPrioritySerializer,
+    TaskStatusSerializer,
+    TaskUpdateSerializer,
+)
 from .services import add_comment, assign_task, change_priority, change_status, comments, create_task, detail, delete_task, history, list_tasks, serialize_task, update_task
+from .daily_smm import checklist_detail, list_clients, save_checklist
 
 
 def _ok(data, message, code=status.HTTP_200_OK):
@@ -22,6 +32,13 @@ def _admin_or_manager(request):
         raise PermissionDenied("You do not have permission to access this resource")
 
 
+def _can_create_task(request):
+    role = request.user.role.get("name", "").lower()
+    dept = ((request.user.profile.get("department") or {}).get("name") or "").strip().lower()
+    if role not in ("admin", "department_manager") and dept != "smm":
+        raise PermissionDenied("You do not have permission to access this resource")
+
+
 @api_view(["GET", "POST"])
 @permission_classes([IsAuthenticated])
 def tasks(request):
@@ -29,10 +46,27 @@ def tasks(request):
         serializer = TaskListQuerySerializer(data=request.query_params)
         serializer.is_valid(raise_exception=True)
         return _ok(list_tasks(serializer.validated_data, request.user), "Tasks")
-    _admin_or_manager(request)
+    _can_create_task(request)
     serializer = TaskCreateSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     return _ok({"task": serialize_task(create_task(serializer.validated_data, request.user))}, "Task created", status.HTTP_201_CREATED)
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def daily_smm_clients(request):
+    return _ok(list_clients(request.user, request.query_params.get("date")), "Daily SMM client checklists")
+
+
+@api_view(["GET", "PUT"])
+@permission_classes([IsAuthenticated])
+def daily_smm_checklist(request, client_id):
+    if request.method == "GET":
+        return _ok(checklist_detail(client_id, request.user, request.query_params.get("date")), "Daily SMM checklist")
+    serializer = DailyChecklistWriteSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    data = serializer.validated_data
+    return _ok(save_checklist(client_id, data["date"], data["items"], request.user), "Daily SMM update saved")
 
 
 @api_view(["GET", "PUT", "DELETE"])

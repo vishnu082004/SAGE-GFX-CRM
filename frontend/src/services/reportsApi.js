@@ -2,6 +2,8 @@ import api from './api';
 
 const reportsApi = {
   options: () => api.get('/reports/options').then((r) => r.data.data),
+  performance: (params) => api.get('/reports/performance', { params }).then((r) => r.data.data),
+  myPerformance: (params) => api.get('/reports/my-performance', { params }).then((r) => r.data.data),
   /** type: employee | client | department */
   get: (type, params) => api.get(`/reports/${type}`, { params }).then((r) => r.data.data),
 

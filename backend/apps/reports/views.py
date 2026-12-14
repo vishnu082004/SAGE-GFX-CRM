@@ -9,7 +9,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from .services import build_report, report_options
+from .services import build_performance, build_report, report_options
 
 
 def _ok(data, message):
@@ -30,6 +30,19 @@ def report_options_view(request):
 
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
+def performance_view(request):
+    _admin(request)
+    return _ok(build_performance(request.query_params), "Monthly employee performance")
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def my_performance_view(request):
+    return _ok(build_performance(request.query_params, employee_id=request.user.id), "My monthly performance")
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
 def report_view(request, report_type):
     _admin(request)
     return _ok(build_report(report_type, request.query_params), "Report")
@@ -46,8 +59,13 @@ def _sections(report):
 
 def _cell(value):
     if isinstance(value, dict):
-        return value.get("name", "")
-    return "" if value is None else str(value)
+        text = str(value.get("name", ""))
+    else:
+        text = "" if value is None else str(value)
+    # Neutralize CSV/Excel formula injection (DDE / CSV injection payloads).
+    if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return f"'{text}"
+    return text
 
 
 @api_view(["GET"])

@@ -51,7 +51,9 @@ def roles(request):
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def user_options(request):
-    if request.user.role.get("name", "").lower() not in ("admin", "department_manager"):
+    role = request.user.role.get("name", "").lower()
+    dept = ((request.user.profile.get("department") or {}).get("name") or "").strip().lower()
+    if role not in ("admin", "department_manager") and dept != "smm":
         _require_admin(request)
     return _ok({"users": options(request.user)}, "Employee options")
 

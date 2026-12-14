@@ -6,12 +6,14 @@ from rest_framework.response import Response
 
 from apps.common.models import Client, User
 from .serializers import (ApprovalResponseSerializer, ApprovalSubmissionSerializer,
-                          ContentWriteSerializer, RevisionSubmissionSerializer)
-from .services import (can_manage, create_content, delete_content, finalize_approval, list_approvals,
-                       list_content, record_client_response, serialize_approval, serialize_content,
+                          ContentWriteSerializer, EditorSubmitContentSerializer, RevisionSubmissionSerializer)
+from .services import (can_manage, compute_production_deadline, content_detail_data, create_content,
+                       delete_content, editor_submit_content, finalize_approval, list_approvals, list_content,
+                       record_client_response, serialize_approval, serialize_content,
                        list_all_revisions, list_revisions, serialize_revision, submit_for_approval,
                        submit_revision, update_content, visible_content)
-from .google_sheets import call_apps_script
+from .google_sheets import call_apps_script, is_apps_script_configured
+from . import workspace_db
 
 
 def _ok(data, message, code=status.HTTP_200_OK):
@@ -29,9 +31,11 @@ def content_list(request):
     return _ok({"item": serialize_content(item)}, "Content created", status.HTTP_201_CREATED)
 
 
-@api_view(["PUT", "PATCH", "DELETE"])
+@api_view(["GET", "PUT", "PATCH", "DELETE"])
 @permission_classes([IsAuthenticated])
 def content_detail(request, content_id):
+    if request.method == "GET":
+        return _ok(content_detail_data(content_id, request.user), "Content detail")
     if request.method == "DELETE":
         return _ok(delete_content(content_id, request.user), "Content deleted")
     serializer = ContentWriteSerializer(data=request.data, partial=True)
@@ -50,11 +54,18 @@ def content_detail(request, content_id):
 
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
+def production_deadline(request):
+    final_deadline = request.query_params.get("finalDeadline")
+    return _ok(compute_production_deadline(final_deadline), "Production deadline")
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
 def content_options(request):
     role = (request.user.role.get("name") or "").lower()
     visible = visible_content(request.user)
     client_ids = visible.exclude(client_id__isnull=True).values_list("client_id", flat=True).distinct()
-    clients = Client.objects.filter(pk__in=client_ids).order_by("name")
+    clients = Client.objects.order_by("name") if role == "admin" else Client.objects.filter(pk__in=client_ids).order_by("name")
     people = User.objects.filter(status="active").select_related("department").order_by("name")
     if role != "admin":
         department = (request.user.profile.get("department") or {}).get("id")
@@ -141,10 +152,21 @@ def content_workspace(request, action=None):
     department = _workspace_department(request, supplied_department)
     if request.method == "POST":
         _workspace_write_allowed(request, department)
-        payload = {"workspace": body} if action == "workspaceSave" else dict(body)
+        if action == "workspaceSave":
+            workspace_body = body.get("workspace") if isinstance(body.get("workspace"), dict) else body
+            allowed_ws = ("department", "columns", "rows", "version", "expectedVersion")
+            payload = {"workspace": {k: workspace_body[k] for k in allowed_ws if k in workspace_body}}
+            payload["workspace"]["department"] = department
+        else:
+            allowed_keys = ("expectedVersion", "rowId", "columnId", "value", "name", "row", "column")
+            payload = {k: body[k] for k in allowed_keys if k in body}
+            payload["department"] = department
     else:
         payload = {"department": department}
-    result = call_apps_script(action, **payload)
+    if is_apps_script_configured():
+        result = call_apps_script(action, **payload)
+    else:
+        result = workspace_db.handle_workspace_action(action, payload, request.user)
     return _ok(result, "Content workspace")
 
 
@@ -156,7 +178,9 @@ def historical_workspace(request):
     department = request.query_params.get("department", "")
     if department not in {"Graphic Design", "Video & Reel Editing"}:
         raise ValidationError({"department": "Choose Graphic Design or Video & Reel Editing."})
-    return _ok(call_apps_script("workspaceHistoricalList", department=department), "Read-only historical workspace")
+    if is_apps_script_configured():
+        return _ok(call_apps_script("workspaceHistoricalList", department=department), "Read-only historical workspace")
+    return _ok(workspace_db.list_historical_workspace(department), "Read-only historical workspace")
 
 
 @api_view(["GET"])
@@ -165,8 +189,10 @@ def content_sync_status(request):
     role = (request.user.role.get("name") or "").lower()
     if role != "admin":
         raise PermissionDenied("Only Admin can inspect Google Sheets synchronization")
+    if not is_apps_script_configured():
+        return _ok({"status": "database", "storage": "database", "message": "Google Apps Script is not configured; department workspaces are stored in the CRM database."}, "Content workspace storage")
     diagnostic = call_apps_script("ping")
-    return _ok({"status": "connected", "diagnostic": diagnostic}, "Google Sheets connection")
+    return _ok({"status": "connected", "storage": "google_sheets", "diagnostic": diagnostic}, "Google Sheets connection")
 
 
 @api_view(["GET", "POST"])
@@ -184,3 +210,12 @@ def content_revisions(request, content_id):
 @permission_classes([IsAuthenticated])
 def content_revision_list(request):
     return _ok({"revisions": list_all_revisions(request.user)}, "Visible content revisions")
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def editor_submit(request, content_id):
+    serializer = EditorSubmitContentSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    item = editor_submit_content(content_id, serializer.validated_data, request.user)
+    return _ok({"item": serialize_content(item)}, "Creative work saved")

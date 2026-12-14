@@ -6,10 +6,12 @@ from django.db.models import Count, Q
 from django.utils import timezone
 from rest_framework.exceptions import APIException, NotFound, PermissionDenied, ValidationError
 
-from apps.common.models import ActivityLog, Client, Department, Project, Task, TaskComment, TaskHistory, User
+from apps.common.models import ActivityLog, Client, Content, ContentHistory, Department, Notification, Project, Task, TaskComment, TaskHistory, User
 from apps.projects.services import OPEN_STATUSES as PROJECT_OPEN_STATUSES
 
 EMPLOYEE_STATUSES = ("to_do", "in_progress", "waiting", "pending_approval", "completed")
+SMM_REVIEW_STATUSES = ("to_do", "in_progress", "pending_approval", "revision_required", "completed")
+SMM_CREATIVE_DEPTS = ("smm", "video editing", "video & reel editing", "videography")
 CLOSED = ("completed", "cancelled")
 
 
@@ -21,13 +23,35 @@ def _manager(actor):
     return actor.role.get("name", "").lower() == "department_manager"
 
 
+def _employee(actor):
+    return actor.role.get("name", "").lower() == "employee"
+
+
 def _manager_owns(task, actor):
     department_id = (actor.profile.get("department") or {}).get("id")
     return bool(_manager(actor) and department_id and task.department_id == department_id)
 
 
+def _smm_user(actor):
+    return ((actor.profile.get("department") or {}).get("name") or "").strip().lower() == "smm"
+
+
+def _is_smm_creative_dept(department_name):
+    return (department_name or "").strip().lower() in SMM_CREATIVE_DEPTS
+
+
 def _can_manage(task, actor):
-    return _admin(actor) or _manager_owns(task, actor)
+    return (
+        _admin(actor)
+        or _manager_owns(task, actor)
+        or (
+            _smm_user(actor)
+            and (
+                task.created_by_id == actor.id
+                or bool(task.department_id and _is_smm_creative_dept(task.department.name))
+            )
+        )
+    )
 
 
 def _scope(actor):
@@ -35,7 +59,16 @@ def _scope(actor):
         return Q()
     profile = actor.profile
     role = (profile.get("role") or {}).get("name")
-    department_id = (profile.get("department") or {}).get("id")
+    dept_info = profile.get("department") or {}
+    department_id = dept_info.get("id")
+    dept_name = (dept_info.get("name") or "").strip().lower()
+    if dept_name == "smm":
+        return (
+            Q(department__name__in=("SMM", "Video Editing", "Videography"))
+            | Q(assignee_id=actor.id)
+            | Q(created_by_id=actor.id)
+            | Q(project__members__user_id=actor.id)
+        )
     if role == "department_manager":
         return Q(department_id=department_id) if department_id else Q(pk=-1)
     return Q(assignee_id=actor.id) | Q(created_by_id=actor.id) | Q(project__members__user_id=actor.id)
@@ -62,10 +95,18 @@ def serialize_task(task, *, compact=False, comment_count=None):
         "department": {"id": task.department_id, "name": task.department.name} if task.department_id else None,
         "assignee": {"id": task.assignee_id, "name": task.assignee.name, "designation": task.assignee.designation} if task.assignee_id else None,
         "createdBy": {"id": task.created_by_id, "name": task.created_by.name} if task.created_by_id else None,
+        "content": {
+            "id": task.content.sheet_row_id,
+            "contentTopic": task.content.content_topic,
+            "contentType": task.content.content_type,
+            "status": task.content.status,
+        } if task.content_id else None,
         "isOverdue": bool(task.due_date and task.due_date < timezone.localdate() and task.status not in CLOSED),
     }
     if not compact:
         result["description"], result["notes"] = task.description, task.notes
+    else:
+        result["notes"] = task.notes
     if comment_count is not None:
         result["commentCount"] = comment_count
     return result
@@ -117,9 +158,34 @@ def list_tasks(query, actor):
 
 
 def _permissions(task, actor):
-    admin, manager, assignee = _admin(actor), _manager_owns(task, actor), task.assignee_id == actor.id
-    can_manage = admin or manager
-    return {"canEdit": can_manage, "canEditNotes": can_manage or assignee, "canChangeStatus": can_manage or (assignee and task.status != "cancelled"), "allowedStatuses": None if can_manage else list(EMPLOYEE_STATUSES) if assignee else [], "canChangePriority": can_manage, "canAssign": can_manage, "canDelete": admin, "canComment": True}
+    admin, assignee = _admin(actor), task.assignee_id == actor.id
+    can_manage = _can_manage(task, actor)
+    employee_can_update = _employee(actor) and assignee and task.status != "cancelled"
+    smm_can_review = (
+        _employee(actor)
+        and _smm_user(actor)
+        and not assignee
+        and task.status != "cancelled"
+        and bool(task.department_id and _is_smm_creative_dept(task.department.name))
+    )
+    allowed_statuses = (
+        list(EMPLOYEE_STATUSES)
+        if employee_can_update
+        else list(SMM_REVIEW_STATUSES)
+        if smm_can_review
+        else []
+    )
+    return {
+        "canEdit": can_manage,
+        "canEditNotes": can_manage or assignee,
+        "canChangeStatus": employee_can_update or smm_can_review,
+        "canReview": smm_can_review,
+        "allowedStatuses": allowed_statuses,
+        "canChangePriority": can_manage,
+        "canAssign": can_manage,
+        "canDelete": admin,
+        "canComment": True,
+    }
 
 
 def _comments(task_id):
@@ -135,7 +201,7 @@ def detail(task_id, actor):
     result = serialize_task(task)
     result["parentTask"] = {"id": task.parent_task_id, "title": task.parent_task.title, "taskCode": task.parent_task.task_code} if task.parent_task_id else None
     result["subtasks"] = [{"id": r.id, "title": r.title, "taskCode": r.task_code, "status": r.status, "assignee": {"id": r.assignee_id, "name": r.assignee.name} if r.assignee_id else None} for r in Task.objects.filter(parent_task_id=task_id).select_related("assignee")]
-    result["content"] = {"id": task.content_id, "contentTopic": task.content.content_topic, "contentType": task.content.content_type, "status": task.content.status} if task.content_id else None
+    result["content"] = {"id": task.content.sheet_row_id, "contentTopic": task.content.content_topic, "contentType": task.content.content_type, "status": task.content.status} if task.content_id else None
     return {"task": result, "comments": _comments(task_id), "history": _history(task_id), "permissions": _permissions(task, actor)}
 
 
@@ -151,6 +217,21 @@ def history(task_id, actor):
 
 def _log(actor, action, task, description):
     ActivityLog.objects.create(user_id=actor.id, action=action, entity_type="task", entity_id=task.id, description=description[:255], created_at=timezone.now())
+
+
+def _notify(user_id, *, title, message, kind, task=None, now=None):
+    if not user_id:
+        return
+    Notification.objects.create(
+        user_id=user_id,
+        title=title[:150],
+        message=message[:1000] if message else None,
+        type=kind,
+        related_task_id=task.id if task else None,
+        related_content_id=task.content_id if task else None,
+        is_read=False,
+        created_at=now or timezone.now(),
+    )
 
 
 def _history_row(actor, task, field, old, new):
@@ -240,17 +321,37 @@ def _assignable(user_id):
 
 def create_task(data, actor):
     project_id, client_id = _refs(data)
-    if data.get("department_id") and not Department.objects.filter(pk=data["department_id"]).exists():
-        raise ValidationError("Selected department does not exist", code="INVALID_DEPARTMENT")
+    department_obj = None
+    if data.get("department_id"):
+        department_obj = Department.objects.filter(pk=data["department_id"]).first()
+        if not department_obj:
+            raise ValidationError("Selected department does not exist", code="INVALID_DEPARTMENT")
+    allowed_smm_depts = {"smm", "video editing", "videography"}
+    is_smm_creator = _employee(actor) and _smm_user(actor)
     if _manager(actor):
         own_department_id = (actor.profile.get("department") or {}).get("id")
         if not own_department_id or data.get("department_id") != own_department_id:
             raise PermissionDenied("Department managers can create tasks only in their own department", code="DEPARTMENT_SCOPE")
+    elif is_smm_creator:
+        if not department_obj or department_obj.name.strip().lower() not in allowed_smm_depts:
+            raise PermissionDenied("SMM team members can create tasks only in SMM, Video Editing, or Videography", code="DEPARTMENT_SCOPE")
     if data.get("assignee_id"):
         assigned = _assignable(data["assignee_id"])
         if _manager(actor) and assigned.department_id != (actor.profile.get("department") or {}).get("id"):
             raise PermissionDenied("Department managers can assign tasks only to their own team", code="DEPARTMENT_SCOPE")
+        if is_smm_creator:
+            assigned_dept = Department.objects.filter(pk=assigned.department_id).values_list("name", flat=True).first() or ""
+            if assigned_dept.strip().lower() not in allowed_smm_depts:
+                raise PermissionDenied("SMM team members can assign tasks only to SMM or Editing staff", code="DEPARTMENT_SCOPE")
     _check_date_order(data.get("start_date"), data.get("due_date"))
+    resolved_content_id = None
+    if data.get("content_id"):
+        content_row = Content.objects.filter(sheet_row_id=data["content_id"]).values("id", "client_id").first()
+        if not content_row:
+            raise ValidationError("Selected content item does not exist", code="INVALID_CONTENT")
+        resolved_content_id = content_row["id"]
+        if client_id is None and content_row["client_id"]:
+            client_id = content_row["client_id"]
     code = data.get("task_code")
     if not code:
         maximum = 0
@@ -262,19 +363,33 @@ def create_task(data, actor):
     if Task.objects.filter(task_code=code).exists():
         raise ValidationError(f'Task code "{code}" is already taken', code="DUPLICATE_FIELD")
     now, status_value = timezone.now(), data.get("status", "to_do")
-    allowed = ("title", "description", "notes", "start_date", "due_date", "due_time", "priority", "department_id", "assignee_id")
+    if status_value not in ("to_do", "waiting"):
+        raise PermissionDenied("New tasks start in To Do or Draft (Waiting); assigned employees update status during execution", code="STATUS_READ_ONLY")
+    allowed = ("title", "description", "notes", "start_date", "due_date", "due_time", "department_id", "assignee_id")
     fields = {key: value for key, value in data.items() if key in allowed}
     with transaction.atomic():
-        task = Task.objects.create(**fields, task_code=code, client_id=client_id, project_id=project_id, created_by_id=actor.id, status=status_value, priority=data.get("priority", "medium"), completed_at=now if status_value == "completed" else None, created_at=now, updated_at=now)
+        task = Task.objects.create(**fields, task_code=code, client_id=client_id, project_id=project_id, content_id=resolved_content_id, created_by_id=actor.id, status=status_value, priority=data.get("priority", "medium"), completed_at=now if status_value == "completed" else None, created_at=now, updated_at=now)
         _history_row(actor, task, "created", None, f"Task created{f' and assigned to {task.assignee.name}' if task.assignee_id else ''}")
         _log(actor, "CREATE_TASK", task, f'Created task "{task.title}"')
+        if task.assignee_id and task.assignee_id != actor.id:
+            sender = actor.profile.get("name") or "SMM"
+            client_note = f" for {task.client.name}" if task.client_id else ""
+            _notify(
+                task.assignee_id,
+                title=f"New task assigned: {task.title}",
+                message=f'{sender} assigned "{task.title}"{client_note}.',
+                kind="task_assigned",
+                task=task,
+                now=now,
+            )
     return _get(task.id, actor)
 
 
 def update_task(task_id, data, actor):
     task = _get(task_id, actor)
-    admin, manager = _admin(actor), _manager_owns(task, actor)
-    if not admin and not manager:
+    if "status" in data and data["status"] != task.status:
+        raise PermissionDenied("Task status can only be changed by the assigned employee", code="STATUS_READ_ONLY")
+    if not _can_manage(task, actor):
         disallowed = list(data)
         if disallowed != ["notes"] and set(disallowed) != {"notes"}:
             raise PermissionDenied(f"Employees can only update notes on their tasks (not: {', '.join(disallowed)})", code="FIELD_NOT_PERMITTED")
@@ -288,28 +403,96 @@ def update_task(task_id, data, actor):
         assigned = _assignable(patch["assignee_id"])
         if _manager(actor) and assigned.department_id != patch.get("department_id", task.department_id):
             raise PermissionDenied("Department managers can assign tasks only to employees in their department", code="DEPARTMENT_SCOPE")
-    if patch.get("department_id") and not Department.objects.filter(pk=patch["department_id"]).exists():
-        raise ValidationError("Selected department does not exist", code="INVALID_DEPARTMENT")
+        if _employee(actor) and _smm_user(actor):
+            assigned_dept = Department.objects.filter(pk=assigned.department_id).values_list("name", flat=True).first() or ""
+            if not _is_smm_creative_dept(assigned_dept):
+                raise PermissionDenied("SMM team members can assign tasks only to SMM or Editing staff", code="DEPARTMENT_SCOPE")
+    if patch.get("department_id"):
+        target_dept = Department.objects.filter(pk=patch["department_id"]).first()
+        if not target_dept:
+            raise ValidationError("Selected department does not exist", code="INVALID_DEPARTMENT")
+        if _employee(actor) and _smm_user(actor) and not _is_smm_creative_dept(target_dept.name):
+            raise PermissionDenied("SMM team members cannot move tasks outside SMM or Editing departments", code="DEPARTMENT_SCOPE")
     if _manager(actor) and patch.get("department_id", task.department_id) != (actor.profile.get("department") or {}).get("id"):
         raise PermissionDenied("Department managers cannot move tasks outside their department", code="DEPARTMENT_SCOPE")
     _check_date_order(patch.get("start_date", task.start_date), patch.get("due_date", task.due_date))
-    if patch.get("status") and patch["status"] != task.status:
-        patch["completed_at"] = timezone.now() if patch["status"] == "completed" else None
     return _save_patch(task, patch, actor, "UPDATE_TASK")
 
 
 def change_status(task_id, status, actor):
     task = _get(task_id, actor)
-    if not _can_manage(task, actor):
-        if task.assignee_id != actor.id:
-            raise PermissionDenied("You can only change tasks assigned to you", code="NOT_ASSIGNEE")
-        if task.status == "cancelled":
-            raise PermissionDenied("This task was cancelled; only an admin can reopen it", code="TASK_CANCELLED")
-        if status not in EMPLOYEE_STATUSES:
-            raise PermissionDenied(f'Employees cannot set a task to "{status}". Allowed: {", ".join(EMPLOYEE_STATUSES)}', code="STATUS_NOT_PERMITTED")
+    if not _employee(actor):
+        raise PermissionDenied("Only employees can update task status", code="STATUS_READ_ONLY")
+    is_assignee = task.assignee_id == actor.id
+    is_smm_reviewer = (
+        not is_assignee
+        and _smm_user(actor)
+        and bool(task.department_id and _is_smm_creative_dept(task.department.name))
+    )
+    if not is_assignee and not is_smm_reviewer:
+        raise PermissionDenied("You can only change tasks assigned to you", code="NOT_ASSIGNEE")
+    if task.status == "cancelled":
+        raise PermissionDenied("This task was cancelled; contact an administrator", code="TASK_CANCELLED")
+    allowed = EMPLOYEE_STATUSES if is_assignee else SMM_REVIEW_STATUSES
+    if status not in allowed:
+        raise PermissionDenied(f'Employees cannot set a task to "{status}". Allowed: {", ".join(allowed)}', code="STATUS_NOT_PERMITTED")
     if status == task.status:
         return task
-    return _save_patch(task, {"status": status, "completed_at": timezone.now() if status == "completed" else None}, actor, "TASK_STATUS_CHANGE")
+    now = timezone.now()
+    updated = _save_patch(task, {"status": status, "completed_at": now if status == "completed" else None}, actor, "TASK_STATUS_CHANGE")
+    # Keep linked Content deliverable in sync during SMM <-> Video Editing execution
+    if updated.content_id:
+        content_row = updated.content
+        next_content_status = None
+        if status == "in_progress" and content_row.status == "planning":
+            next_content_status = "in_production"
+        elif is_assignee and status == "pending_approval" and content_row.status in ("planning", "in_production", "revision_requested"):
+            next_content_status = "smm_review"
+        elif is_smm_reviewer and status == "revision_required" and content_row.status not in ("published", "cancelled"):
+            next_content_status = "revision_requested"
+        elif is_smm_reviewer and status == "completed" and content_row.status in ("smm_review", "in_production", "revision_requested"):
+            next_content_status = "completed"
+        if next_content_status and content_row.status != next_content_status:
+            old_content_status = content_row.status
+            content_row.status = next_content_status
+            content_row.updated_by_id = actor.id
+            content_row.updated_at = now
+            content_row.save(update_fields=["status", "updated_by_id", "updated_at"])
+            ContentHistory.objects.create(
+                content_id=content_row.id,
+                changed_by_id=actor.id,
+                field_name="status",
+                old_value=old_content_status,
+                new_value=next_content_status,
+                changed_at=now,
+            )
+    if is_assignee and status in ("pending_approval", "completed"):
+        recipient_ids = set(User.objects.filter(status="active", department__name__iexact="SMM").values_list("id", flat=True))
+        if updated.created_by_id:
+            recipient_ids.add(updated.created_by_id)
+        recipient_ids.discard(actor.id)
+        label = "ready for SMM review" if status == "pending_approval" else "completed"
+        for uid in recipient_ids:
+            _notify(
+                uid,
+                title=f"Editor task {label}: {updated.title}",
+                message=f'{actor.profile.get("name") or "Editor"} marked "{updated.title}" as {status.replace("_", " ")}.',
+                kind="approval_update",
+                task=updated,
+                now=now,
+            )
+    elif is_smm_reviewer and updated.assignee_id and updated.assignee_id != actor.id and status in ("revision_required", "completed"):
+        title = f"Revision requested: {updated.title}" if status == "revision_required" else f"Task approved: {updated.title}"
+        kind = "revision_request" if status == "revision_required" else "task_completed"
+        _notify(
+            updated.assignee_id,
+            title=title,
+            message=f'{actor.profile.get("name") or "SMM"} updated "{updated.title}" to {status.replace("_", " ")}.',
+            kind=kind,
+            task=updated,
+            now=now,
+        )
+    return updated
 
 
 def change_priority(task_id, priority, actor):
@@ -331,13 +514,26 @@ def assign_task(task_id, assignee_id, actor):
         assigned = _assignable(assignee_id)
         if _manager(actor) and assigned.department_id != task.department_id:
             raise PermissionDenied("Department managers can assign tasks only to employees in their department", code="DEPARTMENT_SCOPE")
-    return _save_patch(task, {"assignee_id": assignee_id}, actor, "TASK_ASSIGNED")
+        if _employee(actor) and _smm_user(actor):
+            assigned_dept = Department.objects.filter(pk=assigned.department_id).values_list("name", flat=True).first() or ""
+            if not _is_smm_creative_dept(assigned_dept):
+                raise PermissionDenied("SMM team members can assign tasks only to SMM or Editing staff", code="DEPARTMENT_SCOPE")
+    updated = _save_patch(task, {"assignee_id": assignee_id}, actor, "TASK_ASSIGNED")
+    if assignee_id and assignee_id != actor.id:
+        _notify(
+            assignee_id,
+            title=f"Task assigned to you: {updated.title}",
+            message=f'{actor.profile.get("name") or "Team Lead"} assigned "{updated.title}" to you.',
+            kind="task_assigned",
+            task=updated,
+        )
+    return updated
 
 
 def delete_task(task_id, actor):
     task = _get(task_id, actor)
     with transaction.atomic():
         Task.objects.filter(parent_task_id=task_id).update(parent_task_id=None)
-        task.delete()
         _log(actor, "DELETE_TASK", task, f'Deleted task "{task.title}"')
+        task.delete()
     return {"id": task_id}

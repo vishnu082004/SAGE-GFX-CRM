@@ -2,15 +2,22 @@
 
 ## Local setup
 
-The new backend uses an isolated SQLite database at `backend/sage_crm_dev.sqlite3` by default. It never reads the legacy `DATABASE_URL`; this keeps the existing MySQL `sage_crm` database untouched. Django migrations create the 19 CRM tables in the new database.
+The new backend uses an isolated SQLite database at `backend/sage_crm_dev.sqlite3` by default. It never reads the legacy `DATABASE_URL`; this keeps the existing MySQL `sage_crm` database untouched.
 
-From the project root, open a PowerShell terminal and run:
+From the project root, create/update the database schema and initialize reference data:
+
+```powershell
+& .\backend\.venv\Scripts\python.exe .\backend\manage.py migrate --noinput
+& .\backend\.venv\Scripts\-------------------------------------------------------------------------------------------------------------------7 python.exe .\backend\manage.py initialize_crm
+```
+
+`initialize_crm` creates the standard CRM roles and departments and prompts for the first administrator if needed. Then start the API:
 
 ```powershell
 & .\backend\start-crm.ps1
 ```
 
-On first start, the script applies migrations, creates the standard CRM roles and departments, and prompts you to create the first administrator. The password is entered without being echoed. Start the React app in a second terminal:
+The startup script verifies Django configuration, database connectivity, and that all migrations are applied. It does not modify the database; if migrations are pending, run the migration command above. Start the React app in a second terminal:
 
 ```powershell
 npm run dev
@@ -20,13 +27,13 @@ Vite runs on `http://localhost:5173` and proxies `/api` to Django on `http://127
 
 ## Optional MySQL for the new CRM
 
-To use MySQL, create a separate empty database (for example `sage_crm_dev`) and set `CRM_DATABASE_URL` in `backend/.env`. Do not use the legacy `sage_crm` database name. Then run `python manage.py migrate` from `backend` to create the new tables. Password characters in the URL must be percent-encoded.
+To use MySQL, create a separate empty database (for example `sage_crm_dev`) and set `CRM_DATABASE_URL` in `backend/.env`. Do not use the legacy `sage_crm` database name. Then run `python manage.py migrate` from `backend` to create/update the new tables. Password characters in the URL must be percent-encoded.
 
 ## Commands
 
 ```powershell
 .\.venv\Scripts\python.exe manage.py check
-.\.venv\Scripts\python.exe manage.py test
+.\.venv\Scripts\python.exe manage.py test apps.activity.tests apps.attendance.tests apps.authentication.tests apps.clients.tests apps.common.tests apps.communications.tests apps.content.tests apps.dashboard.tests apps.departments.tests apps.notifications.tests apps.projects.tests apps.search.tests apps.tasks.tests apps.users.tests
 .\.venv\Scripts\python.exe manage.py initialize_crm --reference-data-only
 ```
 

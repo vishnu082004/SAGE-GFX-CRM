@@ -189,6 +189,21 @@ async function main() {
               check(await page.evaluate(() => !document.querySelector('.sidebar').classList.contains('open')), `drawer closes with Escape @${width} ${theme}`);
             }
 
+            if (width >= 1024) {
+              await page.goto(`${APP}/`, { waitUntil: 'networkidle0' });
+              for (const [href, dialog, label] of [
+                ['/clients?create=1', 'Add New Client', 'top-bar Add client'],
+                ['/tasks?create=1', 'Create & Assign Task', 'top-bar New task'],
+              ]) {
+                await page.click(`.app-topbar a[href="${href}"]`);
+                await page.waitForSelector('.modal', { timeout: 5000 });
+                const title = await page.$eval('.modal', (el) => el.getAttribute('aria-label'));
+                check(title === dialog, `${label} opens its form @${width} ${theme}`, title);
+                await page.keyboard.press('Escape');
+                await page.waitForFunction(() => !document.querySelector('.modal'), { timeout: 5000 });
+              }
+            }
+
             // A form modal fits the screen.
             await page.goto(`${APP}/clients`, { waitUntil: 'networkidle0' });
             const newBtn = await page.$('.page-head .btn-primary');

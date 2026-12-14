@@ -5,7 +5,8 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
-from apps.common.models import Department, Role, User
+from apps.common.models import ContentWorkspace, Department, Role, Service, User
+from apps.content.workspace_db import ACTIVE_DEPARTMENTS, default_columns
 
 
 ROLES = {
@@ -20,6 +21,14 @@ DEPARTMENTS = {
     "Videography": "Video production and cinematography",
     "Video Editing": "Video editing and post-production",
 }
+SERVICES = (
+    ("SEO Optimization", "SEO", "Technical SEO, keyword strategy, and search performance"),
+    ("Social Media Management", "SMM", "Content calendar planning, publishing, and community management"),
+    ("Graphic Design & Creatives", "SMM", "Brand creatives, social posts, and visual assets"),
+    ("Web Development & Maintenance", "Web Development", "Websites, landing pages, web apps, and ongoing maintenance"),
+    ("Videography & Shoots", "Videography", "On-site shoots, reels capture, and cinematography"),
+    ("Video & Reel Editing", "Video Editing", "Post-production editing, reels, motion graphics, and color grading"),
+)
 
 
 class Command(BaseCommand):
@@ -46,6 +55,25 @@ class Command(BaseCommand):
                 name=name,
                 defaults={"description": description, "updated_at": now},
                 create_defaults={"description": description, "created_at": now, "updated_at": now},
+            )
+        department_map = {dept.name: dept for dept in Department.objects.all()}
+        for service_name, dept_name, description in SERVICES:
+            Service.objects.update_or_create(
+                name=service_name,
+                defaults={"department": department_map.get(dept_name), "description": description, "updated_at": now},
+                create_defaults={"department": department_map.get(dept_name), "description": description, "created_at": now, "updated_at": now},
+            )
+        for dept_name in ACTIVE_DEPARTMENTS:
+            ContentWorkspace.objects.get_or_create(
+                department=dept_name,
+                defaults={
+                    "columns_json": default_columns(dept_name),
+                    "rows_json": [],
+                    "version": 1,
+                    "is_historical": False,
+                    "created_at": now,
+                    "updated_at": now,
+                },
             )
 
         admin_role = Role.objects.get(name="admin")

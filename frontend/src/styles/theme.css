@@ -76,12 +76,26 @@
   --focus-ring: 0 0 0 3px rgba(63, 126, 209, 0.35);
   --backdrop: rgba(11, 11, 15, 0.5);
 
-  /* type */
+  /* type & spacing scale */
   --font-sans: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --text-2xs: 11px;
   --text-xs: 12px;
-  --text-sm: 13px;
-  --text-md: 14px;
-  --text-lg: 16px;
+  --text-sm: 14px;
+  --text-md: 15px;
+  --text-lg: 17px;
+  --text-xl: 20px;
+  --text-2xl: 28px;
+  --line-height-tight: 1.2;
+  --line-height-normal: 1.6;
+  --line-height-relaxed: 1.7;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
 
   --sidebar-width: 248px;
   --page-pad: 32px;
@@ -164,7 +178,8 @@ html {
 body {
   font-family: var(--font-sans);
   font-size: var(--text-md);
-  line-height: 1.5;
+  line-height: var(--line-height-normal);
+  letter-spacing: 0.002em;
   background: var(--color-bg);
   color: var(--color-text);
   -webkit-font-smoothing: antialiased;
@@ -174,13 +189,20 @@ body {
 }
 
 h1, h2, h3, h4 {
-  line-height: 1.25;
-  letter-spacing: -0.01em;
+  margin-top: 0;
+  line-height: var(--line-height-tight);
+  letter-spacing: -0.02em;
   color: var(--color-text);
+  text-wrap: balance;
 }
-h1 { font-size: 24px; font-weight: 700; }
-h2 { font-size: 18px; font-weight: 650; }
-h3 { font-size: 15px; font-weight: 650; }
+h1 { font-size: var(--text-2xl); font-weight: 700; letter-spacing: -0.03em; }
+h2 { font-size: var(--text-xl); font-weight: 650; }
+h3 { font-size: var(--text-lg); font-weight: 650; }
+h4 { font-size: var(--text-md); font-weight: 650; }
+
+p { line-height: var(--line-height-normal); }
+li, dd, dt { line-height: 1.55; }
+small { line-height: 1.45; }
 
 a { color: var(--color-primary-text); }
 
@@ -189,6 +211,8 @@ input,
 select,
 textarea {
   font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
 }
 
 input[type='checkbox'],

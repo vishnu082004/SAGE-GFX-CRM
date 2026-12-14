@@ -8,6 +8,9 @@ const projectsApi = {
   update: (id, payload) => api.put(`/projects/${id}`, payload).then((r) => r.data.data.project),
   setMembers: (id, memberIds) =>
     api.put(`/projects/${id}/members`, { memberIds }).then((r) => r.data.data.team),
+  createMilestone: (id, payload) => api.post(`/projects/${id}/milestones`, payload).then((r) => r.data.data.milestone),
+  updateMilestone: (id, milestoneId, payload) => api.patch(`/projects/${id}/milestones/${milestoneId}`, payload).then((r) => r.data.data.milestone),
+  removeMilestone: (id, milestoneId) => api.delete(`/projects/${id}/milestones/${milestoneId}`).then((r) => r.data.data),
   remove: (id) => api.delete(`/projects/${id}`).then((r) => r.data.data),
 };
 

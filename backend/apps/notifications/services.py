@@ -17,7 +17,7 @@ def _shape(row):
         "isRead": row.is_read, "readAt": row.read_at.isoformat() if row.read_at else None,
         "createdAt": row.created_at.isoformat() if row.created_at else None,
         "label": LABELS.get(row.type, row.type),
-        "link": f"/tasks/{row.related_task_id}" if row.related_task_id else "/content" if row.related_content_id else None,
+        "link": "/employees" if row.title == "Employee registration request" else f"/tasks/{row.related_task_id}" if row.related_task_id else "/content/master" if row.related_content_id else None,
     }
 
 

@@ -3,6 +3,8 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
+    path("daily-smm", views.daily_smm_clients, name="daily-smm-clients"),
+    path("daily-smm/<int:client_id>", views.daily_smm_checklist, name="daily-smm-checklist"),
     path("", views.tasks, name="tasks"),
     path("<int:task_id>/comments", views.task_comments, name="task-comments"),
     path("<int:task_id>/history", views.task_history, name="task-history"),

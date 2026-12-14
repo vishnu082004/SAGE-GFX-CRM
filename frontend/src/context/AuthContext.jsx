@@ -1,12 +1,13 @@
 import React, { createContext, useCallback, useEffect, useMemo, useState } from 'react';
 import authApi from '../services/authApi';
 import healthApi from '../services/healthApi';
-import { setToken, getToken, getTokenExpiry, setUnauthorizedHandler } from '../services/api';
+import { setToken, getToken, getRefreshToken, getTokenExpiry, setUnauthorizedHandler, SESSION_REFRESHED } from '../services/api';
 
 export const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
+  const [tokenVersion, setTokenVersion] = useState(0);
   // Distinguishes "still checking the stored token" from "definitely logged
   // out" — without it, a refresh flashes the login page before restoring.
   const [initialising, setInitialising] = useState(true);
@@ -71,10 +72,21 @@ export function AuthProvider({ children }) {
         return;
       }
       const expiresAt = getTokenExpiry(token);
-      if (expiresAt && expiresAt <= Date.now()) {
-        clearSession();
-        setInitialising(false);
-        return;
+      if (expiresAt && expiresAt <= Date.now() + 60_000) {
+        const refreshToken = getRefreshToken();
+        if (!refreshToken) {
+          clearSession();
+          setInitialising(false);
+          return;
+        }
+        try {
+          const refreshed = await authApi.refresh(refreshToken);
+          setToken(refreshed.token, refreshed.refreshToken);
+        } catch {
+          clearSession();
+          setInitialising(false);
+          return;
+        }
       }
       try {
         const me = await authApi.me();
@@ -92,19 +104,33 @@ export function AuthProvider({ children }) {
     };
   }, [clearSession, retryCount]);
 
-  // End the client session when its signed token expires, so a page left open
-  // cannot keep issuing protected requests with an expired bearer token.
+  // Refresh shortly before access-token expiry, and reset the timer when the
+  // shared Axios interceptor refreshes a token after a 401 response.
   useEffect(() => {
     if (!user) return undefined;
     const expiresAt = getTokenExpiry();
     if (!expiresAt) return undefined;
-    const timeout = window.setTimeout(clearSession, Math.max(0, expiresAt - Date.now()));
-    return () => window.clearTimeout(timeout);
-  }, [user, clearSession]);
+    const timeout = window.setTimeout(async () => {
+      const refreshToken = getRefreshToken();
+      if (!refreshToken) { clearSession(); return; }
+      try {
+        const refreshed = await authApi.refresh(refreshToken);
+        setToken(refreshed.token, refreshed.refreshToken);
+      } catch {
+        clearSession();
+      }
+    }, Math.min(Math.max(0, expiresAt - Date.now() - 60_000), 2147483647));
+    const onSessionRefreshed = () => setTokenVersion((version) => version + 1);
+    window.addEventListener(SESSION_REFRESHED, onSessionRefreshed);
+    return () => {
+      window.clearTimeout(timeout);
+      window.removeEventListener(SESSION_REFRESHED, onSessionRefreshed);
+    };
+  }, [user, clearSession, tokenVersion]);
 
   const login = useCallback(async (identifier, password, accountType = 'employee') => {
     const result = await authApi.login(identifier, password, accountType);
-    setToken(result.token);
+    setToken(result.token, result.refreshToken);
     setUser(result.user);
     return result.user;
   }, []);

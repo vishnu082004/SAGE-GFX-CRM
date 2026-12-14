@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import net from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -8,10 +9,11 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const frontendDir = path.join(repoRoot, 'frontend');
 const frontendEnv = loadEnv('development', frontendDir, '');
 const backendUrl = process.env.VITE_API_TARGET || frontendEnv.VITE_API_TARGET || 'http://127.0.0.1:8000';
-const healthUrl = new URL('/api/health', backendUrl);
+const configuredApiUrl = new URL(backendUrl);
 const startupTimeoutMs = 90_000;
 
-async function checkApi() {
+async function checkApi(apiUrl) {
+  const healthUrl = new URL('/api/health', apiUrl);
   try {
     const response = await fetch(healthUrl, { signal: AbortSignal.timeout(2500) });
     const body = await response.json().catch(() => null);
@@ -22,8 +24,32 @@ async function checkApi() {
   }
 }
 
+function canBindPort(port, host) {
+  return new Promise((resolve) => {
+    const server = net.createServer();
+    server.once('error', () => resolve(false));
+    server.listen(port, host, () => server.close(() => resolve(true)));
+  });
+}
+
 let backendProcess;
-const existingApi = await checkApi();
+let apiUrl = configuredApiUrl;
+let apiPort = Number(configuredApiUrl.port || (configuredApiUrl.protocol === 'https:' ? 443 : 80));
+let existingApi = await checkApi(apiUrl);
+
+if (!existingApi.ready && process.platform === 'win32' && !(await canBindPort(apiPort, '127.0.0.1'))) {
+  const basePort = apiPort;
+  while (apiPort < basePort + 20 && !(await canBindPort(apiPort, '127.0.0.1'))) apiPort += 1;
+  if (apiPort >= basePort + 20) {
+    console.error(`No free API port found between ${basePort} and ${basePort + 19}. Stop or reconfigure the service occupying those ports.`);
+    process.exit(1);
+  }
+  apiUrl.port = String(apiPort);
+  existingApi = await checkApi(apiUrl);
+  console.log(`Port ${basePort} is occupied by another service; using ${apiUrl.origin} for Sage GFX Django.`);
+}
+
+const healthUrl = new URL('/api/health', apiUrl);
 
 if (!existingApi.ready) {
   if (process.platform !== 'win32') {
@@ -36,6 +62,7 @@ if (!existingApi.ready) {
     '-NoProfile',
     '-ExecutionPolicy', 'Bypass',
     '-File', startupScript,
+    '-Port', String(apiPort),
   ], { cwd: repoRoot, stdio: 'inherit', windowsHide: true });
   backendProcess.on('error', (error) => {
     console.error(`Could not start Django: ${error.message}`);
@@ -48,7 +75,7 @@ if (!existingApi.ready) {
   const deadline = Date.now() + startupTimeoutMs;
   let apiState = { ready: false };
   while (Date.now() < deadline && !backendExited) {
-    apiState = await checkApi();
+    apiState = await checkApi(apiUrl);
     if (apiState.ready) break;
     await delay(1000);
   }
@@ -60,11 +87,15 @@ if (!existingApi.ready) {
   // Let Vite run independently; Django stays available as a reusable local service.
   backendProcess.unref();
 } else {
-  console.log(`Using Django already running at ${backendUrl}.`);
+  console.log(`Using Django already running at ${apiUrl.origin}.`);
 }
 
 const viteEntry = path.join(repoRoot, 'node_modules', 'vite', 'bin', 'vite.js');
-const viteProcess = spawn(process.execPath, [viteEntry], { cwd: frontendDir, stdio: 'inherit' });
+const viteProcess = spawn(process.execPath, [viteEntry], {
+  cwd: frontendDir,
+  stdio: 'inherit',
+  env: { ...process.env, VITE_API_TARGET: apiUrl.origin },
+});
 viteProcess.on('error', (error) => {
   console.error(`Could not start Vite: ${error.message}`);
   process.exitCode = 1;

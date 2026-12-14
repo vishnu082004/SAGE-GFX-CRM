@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useSearchParams } from 'react-router-dom';
-import { Plus, Pencil, Search, UserCheck, UserX, ArrowUpDown } from 'lucide-react';
+import { Plus, Pencil, Search, UserCheck, UserX, MoreHorizontal, RefreshCw } from 'lucide-react';
 
 import usersApi from '../services/usersApi';
 import departmentsApi from '../services/departmentsApi';
+import attendanceApi from '../services/attendanceApi';
 import { apiErrorMessage } from '../services/api';
 import useAuth from '../hooks/useAuth';
 import StatusBadge from '../components/StatusBadge';
@@ -13,8 +15,10 @@ import EmployeeForm from '../components/EmployeeForm';
 import { useNotice } from '../context/ToastContext';
 import { Loading } from '../components/States';
 import Modal from '../components/Modal';
+import { todayKey } from '../utils/format';
 
 const PAGE_SIZE = 10;
+const employeeTodayLabel = (value) => ({ active: 'Working', present: 'Working', missed_logout: 'Late', absent: 'Absent', not_logged_in: 'Absent', off: 'Off' }[value] || '—');
 
 export default function Employees() {
   const { user: currentUser } = useAuth();
@@ -25,6 +29,7 @@ export default function Employees() {
   const [data, setData] = useState({ users: [], pagination: null });
   const [registrationRequests, setRegistrationRequests] = useState([]);
   const [requestsLoading, setRequestsLoading] = useState(false);
+  const [requestsError, setRequestsError] = useState('');
   const [departments, setDepartments] = useState([]);
   const [roles, setRoles] = useState([]);
 
@@ -45,16 +50,17 @@ export default function Employees() {
   const [editing, setEditing] = useState(null); // null = closed, {} = create
   const [confirming, setConfirming] = useState(null);
   const [resetLink, setResetLink] = useState('');
-  const [viewing, setViewing] = useState(null);
+  const [todayAttendance, setTodayAttendance] = useState({});
 
   const loadRegistrationRequests = useCallback(async () => {
     if (!isAdmin) return;
     setRequestsLoading(true);
+    setRequestsError('');
     try {
       const result = await usersApi.registrationRequests();
       setRegistrationRequests(result.requests || []);
     } catch (err) {
-      setError(apiErrorMessage(err, 'Could not load employee registration requests'));
+      setRequestsError(apiErrorMessage(err, 'Could not load employee registration requests'));
     } finally {
       setRequestsLoading(false);
     }
@@ -63,6 +69,15 @@ export default function Employees() {
   useEffect(() => {
     loadRegistrationRequests();
   }, [loadRegistrationRequests]);
+
+  useEffect(() => {
+    if (!isAdmin) return undefined;
+    let active = true;
+    attendanceApi.daily({ date: todayKey() }).then((result) => {
+      if (active) setTodayAttendance(Object.fromEntries((result.rows || []).map((row) => [row.user.id, row.status])));
+    }).catch(() => { if (active) setTodayAttendance({}); });
+    return () => { active = false; };
+  }, [isAdmin]);
 
   // Dropdown options are fetched once — they do not change as filters change.
   useEffect(() => {
@@ -107,13 +122,6 @@ export default function Employees() {
     setFilters((prev) => ({ ...prev, ...patch, page: patch.page ?? 1 }));
   }
 
-  function toggleSort(field) {
-    setFilter({
-      sortBy: field,
-      sortDir: filters.sortBy === field && filters.sortDir === 'asc' ? 'desc' : 'asc',
-    });
-  }
-
   function handleSaved(message) {
     setEditing(null);
     setNotice(message);
@@ -155,21 +163,16 @@ export default function Employees() {
     }
   }
 
-  const sortIcon = (field) =>
-    filters.sortBy === field ? (filters.sortDir === 'asc' ? ' ↑' : ' ↓') : '';
-
   return (
     <div>
       <div className="page-head">
         <div>
           <h1>Employees</h1>
-          <p className="muted" style={{ margin: '4px 0 0', fontSize: 14 }}>
-            {isAdmin ? 'Create employee invitations and manage team access.' : 'Employees in your department.'}
-          </p>
+          <p className="muted" style={{ margin: '4px 0 0', fontSize: 14 }}>Team directory, department assignments, and active workload</p>
         </div>
         {isAdmin && <button type="button" className="btn btn-primary" onClick={() => setEditing({})}>
           <Plus size={15} />
-          New employee
+          Add Employee
         </button>}
       </div>
       {error && (
@@ -181,9 +184,14 @@ export default function Employees() {
       {isAdmin && <section className="card registration-requests" aria-labelledby="registration-requests-heading">
         <div className="registration-requests-head">
           <div><h2 id="registration-requests-heading">Employee registration requests</h2><p className="muted">Approve an employee before they can sign in.</p></div>
-          <span className="badge">{registrationRequests.length} pending</span>
+          <div className="registration-requests-actions">
+            <span className="badge">{registrationRequests.length} pending</span>
+            <button type="button" className="btn btn-sm" onClick={loadRegistrationRequests} disabled={requestsLoading}>
+              <RefreshCw size={13} className={requestsLoading ? 'smm-spinning' : ''} /> Refresh
+            </button>
+          </div>
         </div>
-        {requestsLoading ? <Loading block /> : registrationRequests.length === 0 ? <p className="empty">No employee registrations are waiting for approval.</p> : <div className="table-wrap">
+        {requestsError ? <div className="alert alert-error" role="alert">{requestsError}</div> : requestsLoading ? <Loading block /> : registrationRequests.length === 0 ? <p className="empty">No employee registrations are waiting for approval.</p> : <div className="table-wrap">
           <table className="table">
             <thead><tr><th>Name</th><th>Email</th><th>Username</th><th>Department</th><th>Requested</th><th>Review</th></tr></thead>
             <tbody>{registrationRequests.map((request) => <tr key={request.id}>
@@ -195,7 +203,7 @@ export default function Employees() {
         </div>}
       </section>}
 
-      <div className="toolbar">
+      <div className="toolbar employee-reference-toolbar">
         <div style={{ position: 'relative' }}>
           <Search
             size={15}
@@ -210,13 +218,14 @@ export default function Employees() {
           <input
             className="input"
             style={{ paddingLeft: 32, minWidth: 250 }}
-            placeholder="Search name, username, email, code…"
+            placeholder="Search team members..."
             value={filters.search}
             onChange={(e) => setFilter({ search: e.target.value })}
             aria-label="Search employees"
           />
         </div>
 
+        <details className="employee-directory-filters"><summary>Filters</summary><div className="employee-directory-filter-menu">
         <select
           className="select"
           value={filters.departmentId}
@@ -268,130 +277,25 @@ export default function Employees() {
             Clear filters
           </button>
         )}
+        </div></details>
       </div>
 
-      <div className="table-wrap">
-        <table className="table">
-          <thead>
-            <tr>
-              <th className="sortable" onClick={() => toggleSort('employeeCode')}>
-                Code{sortIcon('employeeCode')}
-              </th>
-              <th className="sortable" onClick={() => toggleSort('name')}>
-                <ArrowUpDown size={11} style={{ verticalAlign: -1 }} /> Name{sortIcon('name')}
-              </th>
-              <th>Username</th>
-              <th>Email</th>
-              <th>Department</th>
-              <th>Role</th>
-              <th className="sortable" onClick={() => toggleSort('status')}>
-                Status{sortIcon('status')}
-              </th>
-              <th aria-label="Actions" />
-            </tr>
-          </thead>
-          <tbody>
-            {loading && (
-              <tr>
-                <td colSpan={8}><Loading block /></td>
-              </tr>
-            )}
-            {!loading && data.users.length === 0 && (
-              <tr>
-                <td colSpan={8} className="empty">
-                  No employees match these filters.
-                </td>
-              </tr>
-            )}
-            {!loading &&
-              data.users.map((emp) => {
-                const isSelf = emp.id === currentUser?.id;
-                return (
-                  <tr key={emp.id}>
-                    <td className="muted">{emp.employeeCode || '—'}</td>
-                    <td style={{ fontWeight: 600 }}>
-                      {emp.name}
-                      {isSelf && (
-                        <span className="muted" style={{ fontWeight: 400 }}>
-                          {' '}
-                          (you)
-                        </span>
-                      )}
-                      {emp.designation && (
-                        <div className="muted" style={{ fontWeight: 400, fontSize: 12 }}>
-                          {emp.designation}
-                        </div>
-                      )}
-                    </td>
-                    <td className="muted">{emp.username}</td>
-                    <td className="muted">{emp.email}</td>
-                    <td>{emp.department?.name || <span className="muted">—</span>}</td>
-                    <td>
-                      <span className="badge badge-role">{emp.role.name}</span>
-                    </td>
-                    <td>
-                      <StatusBadge status={emp.status} />
-                    </td>
-                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                      <button type="button" className="btn btn-sm" onClick={() => setViewing(emp)}>View</button>{' '}
-                      {isAdmin && <><button
-                        type="button"
-                        className="btn btn-sm"
-                        onClick={() => setEditing(emp)}
-                        aria-label={`Edit ${emp.name}`}
-                      >
-                        <Pencil size={13} />
-                        Edit
-                      </button>{' '}
-                      <button type="button" className="btn btn-sm" onClick={() => issueReset(emp)}>Reset password</button>{' '}
-                      {emp.status === 'active' ? (
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          // Deactivating yourself is refused by the API anyway;
-                          // disabling it here explains why before the click.
-                          disabled={isSelf}
-                          title={isSelf ? 'You cannot deactivate your own account' : undefined}
-                          onClick={() =>
-                            setConfirming({
-                              employee: emp,
-                              status: 'inactive',
-                              title: 'Deactivate employee',
-                              message: `${emp.name} will be signed out and unable to log in until reactivated. Their work records are kept.`,
-                              confirmLabel: 'Deactivate',
-                              danger: true,
-                            })
-                          }
-                        >
-                          <UserX size={13} />
-                          Deactivate
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          onClick={() =>
-                            setConfirming({
-                              employee: emp,
-                              status: 'active',
-                              title: 'Activate employee',
-                              message: `${emp.name} will be able to log in again.`,
-                              confirmLabel: 'Activate',
-                              danger: false,
-                            })
-                          }
-                        >
-                          <UserCheck size={13} />
-                          Activate
-                        </button>
-                      )}</>}
-                    </td>
-                  </tr>
-                );
-              })}
-          </tbody>
-        </table>
-      </div>
+      {loading ? <Loading block /> : data.users.length === 0 ? <p className="empty">No employees match these filters.</p> : <div className="employee-card-grid">
+        {data.users.map((emp) => {
+          const isSelf = emp.id === currentUser?.id;
+          const initials = emp.name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
+          return <article className="card employee-directory-card employee-reference-card" key={emp.id}>
+            <div className="employee-directory-heading">
+              {emp.profileImage ? <img className="employee-directory-avatar" src={emp.profileImage} alt="" /> : <span className="employee-directory-avatar employee-directory-initials" aria-hidden="true">{initials}</span>}
+              <div className="employee-reference-identity"><h2>{emp.name}{isSelf ? ' (you)' : ''}</h2><p className="muted">{emp.designation || emp.role?.name || 'Employee'}</p><small>{emp.email}</small></div>
+              <StatusBadge status={emp.status}/>
+            </div>
+            <div className="employee-reference-stats"><div><strong>{emp.department?.name?.replace('Web Development', 'Web Dev').replace(/Videography|Video Editing/, 'Video') || '—'}</strong><small>Dept</small></div><div><strong>{emp.assignedTaskCount ?? 0}</strong><small>Tasks</small></div><div><strong className={['Absent', 'Late'].includes(employeeTodayLabel(todayAttendance[emp.id])) ? 'employee-status-attention' : ''}>{todayAttendance[emp.id] ? employeeTodayLabel(todayAttendance[emp.id]) : '—'}</strong><small>Today</small></div></div>
+            <div className="employee-directory-actions"><Link className="btn btn-sm" to={`/tasks?assigneeId=${emp.id}`}>View Assigned Tasks</Link></div>
+            {isAdmin && <details className="employee-manage-menu"><summary aria-label={`Manage ${emp.name}`}><MoreHorizontal size={16}/></summary><div className="employee-admin-actions"><button type="button" className="btn btn-sm" onClick={() => setEditing(emp)}><Pencil size={13} />Edit</button><button type="button" className="btn btn-sm" onClick={() => issueReset(emp)}>Reset password</button>{emp.status === 'active' ? <button type="button" className="btn btn-sm" disabled={isSelf} title={isSelf ? 'You cannot deactivate your own account' : undefined} onClick={() => setConfirming({ employee: emp, status: 'inactive', title: 'Deactivate employee', message: `${emp.name} will be signed out and unable to log in until reactivated. Their work records are kept.`, confirmLabel: 'Deactivate', danger: true })}><UserX size={13} />Deactivate</button> : <button type="button" className="btn btn-sm" onClick={() => setConfirming({ employee: emp, status: 'active', title: 'Activate employee', message: `${emp.name} will be able to log in again.`, confirmLabel: 'Activate', danger: false })}><UserCheck size={13} />Activate</button>}</div></details>}
+          </article>;
+        })}
+      </div>}
 
       <Pagination pagination={data.pagination} onChange={(page) => setFilter({ page })} />
 
@@ -419,18 +323,6 @@ export default function Employees() {
         <p>Share this one-time link with the employee. It expires in one hour.</p>
         <input className="input" readOnly value={resetLink} aria-label="Password reset link" />
         <button type="button" className="btn btn-primary" onClick={() => navigator.clipboard.writeText(resetLink)}>Copy link</button>
-      </Modal>}
-      {viewing && <Modal title={viewing.name} onClose={() => setViewing(null)}>
-        <dl className="detail-list">
-          <dt>Employee ID</dt><dd>{viewing.employeeCode || '—'}</dd>
-          <dt>Work email</dt><dd>{viewing.email}</dd>
-          <dt>Username</dt><dd>{viewing.username}</dd>
-          <dt>Department</dt><dd>{viewing.department?.name || 'Unassigned'}</dd>
-          <dt>Role</dt><dd>{viewing.role?.name}</dd>
-          <dt>Designation</dt><dd>{viewing.designation || '—'}</dd>
-          <dt>Account status</dt><dd>{viewing.status}</dd>
-          <dt>Joining date</dt><dd>{viewing.joiningDate ? String(viewing.joiningDate).slice(0, 10) : '—'}</dd>
-        </dl>
       </Modal>}
     </div>
   );

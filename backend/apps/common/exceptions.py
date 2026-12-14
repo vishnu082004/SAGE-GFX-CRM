@@ -15,34 +15,25 @@ def api_exception_handler(exc, context):
     if isinstance(exc, (DatabaseError, ImproperlyConfigured)):
         request = context.get("request")
         target = connection.settings_dict
-        logger.error(
-            "Database target: backend=%s host=%s port=%s database=%s",
-            target.get("ENGINE", "unknown"),
-            target.get("HOST") or "(not configured)",
-            target.get("PORT") or "(not configured)",
-            target.get("NAME") or "(not configured)",
-        )
         location = "%s %s" % (
             getattr(request, "method", "unknown"),
             getattr(request, "path", "unknown"),
         )
         if settings.DEBUG:
-            logger.exception("Database exception while handling %s", location)
+            logger.exception(
+                "Database exception while handling %s (engine=%s)",
+                location,
+                target.get("ENGINE", "unknown"),
+            )
         else:
             logger.error("Database exception while handling %s: %s", location, type(exc).__name__)
 
-        missing_url = target.get("ENGINE", "").endswith(".dummy")
-        message = (
-            "DATABASE_URL is empty. Set it to the existing development MySQL database."
-            if missing_url
-            else "The database is unavailable. Check the configured development database connection."
-        )
         return Response(
             {
                 "success": False,
-                "message": message,
+                "message": "The database is temporarily unavailable. Check your configuration or try again shortly.",
                 "data": None,
-                "code": "DATABASE_URL_MISSING" if missing_url else "DATABASE_UNAVAILABLE",
+                "code": "DATABASE_UNAVAILABLE",
             },
             status=status.HTTP_503_SERVICE_UNAVAILABLE,
         )
@@ -81,4 +72,6 @@ def api_exception_handler(exc, context):
     response.data = {"success": False, "message": message, "data": None}
     if code:
         response.data["code"] = str(code).upper()
+    if isinstance(exc, ValidationError):
+        response.data["errors"] = exc.detail
     return response

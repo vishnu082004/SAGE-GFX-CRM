@@ -1,4 +1,4 @@
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
@@ -6,9 +6,10 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from apps.common.models import ActivityLog, Communication, Project, Task
+from apps.common.models import ActivityLog, ClientEditorAssignment, Communication, Project, Service, Task
+from apps.content.services import visible_content
 from .serializers import ClientCreateSerializer, ClientListQuerySerializer, ClientStatusSerializer, ClientUpdateSerializer
-from .services import delete_client, get_client, list_clients, serialize_client, update_client, create_client, visible_clients
+from .services import delete_client, get_client, is_video_editor, list_clients, serialize_client, update_client, create_client, video_editor_options, visible_clients
 
 
 def _ok(data, message, code=status.HTTP_200_OK):
@@ -20,6 +21,10 @@ def _admin(request):
         raise PermissionDenied("You do not have permission to access this resource")
 
 
+def _is_admin(request):
+    return request.user.role.get("name", "").lower() == "admin"
+
+
 @api_view(["GET", "POST"])
 @permission_classes([IsAuthenticated])
 def clients(request):
@@ -28,7 +33,7 @@ def clients(request):
         serializer = ClientCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         client = create_client(serializer.validated_data, request.user)
-        return _ok({"client": serialize_client(client)}, "Client created", status.HTTP_201_CREATED)
+        return _ok({"client": serialize_client(client, include_editor_ids=True)}, "Client created", status.HTTP_201_CREATED)
     query = ClientListQuerySerializer(data=request.query_params)
     query.is_valid(raise_exception=True)
     return _ok(list_clients(query.validated_data, request.user), "Clients")
@@ -36,22 +41,53 @@ def clients(request):
 
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
+def assigned_clients(request):
+    if not is_video_editor(request.user):
+        raise PermissionDenied("This resource is only available to video editors")
+    query = ClientListQuerySerializer(data=request.query_params)
+    query.is_valid(raise_exception=True)
+    return _ok(list_clients(query.validated_data, request.user, assigned_only=True), "Assigned clients")
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
 def client_options(request):
-    rows = visible_clients(request.user).order_by("name").values("id", "name", "client_code", "status")
+    dept = ((request.user.profile.get("department") or {}).get("name") or "").strip().lower()
+    if dept == "smm":
+        from apps.common.models import Client
+        rows = Client.objects.filter(status="active").order_by("name").values("id", "name", "client_code", "status")
+    else:
+        rows = visible_clients(request.user).order_by("name").values("id", "name", "client_code", "status")
     return _ok({"clients": [{"id": r["id"], "name": r["name"], "clientCode": r["client_code"], "status": r["status"]} for r in rows]}, "Client options")
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def service_options(request):
+    _admin(request)
+    rows = Service.objects.select_related("department").order_by("name")
+    return _ok({"services": [{"id": row.id, "name": row.name, "department": row.department.name if row.department_id else None} for row in rows]}, "Client service options")
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def client_editor_options(request):
+    _admin(request)
+    return _ok({"editors": video_editor_options()}, "Video editor options")
 
 
 @api_view(["GET", "PUT", "DELETE"])
 @permission_classes([IsAuthenticated])
 def client_detail(request, client_id):
     if request.method == "GET":
-        return _ok({"client": serialize_client(get_client(client_id, request.user))}, "Client")
+        client = get_client(client_id, request.user)
+        return _ok({"client": serialize_client(client, include_editor_ids=_is_admin(request))}, "Client")
     _admin(request)
     if request.method == "PUT":
         serializer = ClientUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         client = update_client(client_id, serializer.validated_data, request.user)
-        return _ok({"client": serialize_client(client)}, "Client updated")
+        return _ok({"client": serialize_client(client, include_editor_ids=True)}, "Client updated")
     return _ok(delete_client(client_id, request.user), "Client deleted")
 
 
@@ -68,13 +104,23 @@ def client_overview(request, client_id):
             department_id = (profile.get("department") or {}).get("id")
             projects = projects.filter(department_id=department_id) if department_id else projects.none()
             tasks = tasks.filter(department_id=department_id) if department_id else tasks.none()
+        elif is_video_editor(request.user):
+            projects = projects.filter(
+                Q(client__editor_assignments__user_id=request.user.id)
+                | Q(members__user_id=request.user.id)
+            ).distinct()
+            tasks = tasks.filter(
+                Q(assignee_id=request.user.id)
+                | Q(created_by_id=request.user.id)
+                | Q(project__members__user_id=request.user.id)
+            ).distinct()
         else:
-            projects = projects.filter(projectmember__user_id=request.user.id)
+            projects = projects.filter(members__user_id=request.user.id)
             tasks = tasks.filter(assignee_id=request.user.id)
 
     status_counts = {row["status"]: row["count"] for row in tasks.values("status").annotate(count=Count("id"))}
     active_statuses = {"not_started", "in_progress", "pending_approval", "revision_required"}
-    project_rows = projects.order_by("status", "end_date").annotate(task_count=Count("task", distinct=True), member_count=Count("projectmember", distinct=True))
+    project_rows = projects.order_by("status", "end_date").annotate(task_count=Count("task", distinct=True), member_count=Count("members", distinct=True))
     project_data = [{
         "id": p.id, "projectCode": p.project_code, "name": p.name, "status": p.status,
         "priority": p.priority, "startDate": p.start_date.isoformat() if p.start_date else None,
@@ -99,6 +145,36 @@ def client_overview(request, client_id):
         activity = list(ActivityLog.objects.filter(entity_type="client", entity_id=client_id).order_by("-created_at").values("id", "action", "description", "created_at")[:20])
         activity = [{"id": a["id"], "action": a["action"], "description": a["description"], "createdAt": a["created_at"].isoformat()} for a in activity]
     total_tasks = sum(status_counts.values())
+    content_rows = (
+        visible_content(request.user)
+        .filter(client_id=client_id)
+        .exclude(status="cancelled")
+        .select_related("designer", "assigned_to")
+        .order_by("-content_date", "-id")[:12]
+    )
+    content_data = [
+        {
+            "id": c.sheet_row_id,
+            "topic": c.content_topic or "Untitled content",
+            "platform": c.platform or "",
+            "contentType": c.content_type or "",
+            "contentDate": c.content_date.isoformat() if c.content_date else None,
+            "status": c.status,
+            "approvalStatus": c.approval_status,
+            "designer": {"id": c.designer_id, "name": c.designer.name} if c.designer_id else None,
+            "assignedTo": {"id": c.assigned_to_id, "name": c.assigned_to.name} if c.assigned_to_id else None,
+        }
+        for c in content_rows
+    ]
+    dept_name = ((getattr(request.user, "profile", {}).get("department") or {}).get("name") or "").strip().lower()
+    assigned_editors = []
+    if role in ("admin", "department_manager") or dept_name == "smm":
+        assigned_editors = [
+            {"id": row.user_id, "name": row.user.name, "designation": row.user.designation}
+            for row in ClientEditorAssignment.objects.filter(client_id=client_id)
+            .select_related("user")
+            .order_by("user__name", "user_id")
+        ]
     return _ok({
         "client": serialize_client(client),
         "summary": {
@@ -109,8 +185,11 @@ def client_overview(request, client_id):
             "completedTaskCount": status_counts.get("completed", 0),
             "overdueTaskCount": tasks.filter(due_date__lt=timezone.localdate()).exclude(status__in=("completed", "cancelled")).count(),
             "tasksByStatus": status_counts,
+            "contentCount": len(content_data),
         },
+        "assignedEditors": assigned_editors,
         "projects": project_data, "recentTasks": task_data,
+        "content": content_data,
         "communications": communications, "activity": activity,
     }, "Client overview")
 

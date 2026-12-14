@@ -42,7 +42,7 @@ const recordFromItem = (item) => ({
 const errorMessage = (error) => error?.response?.data?.message || error?.message || 'Could not save this cell.';
 
 export default function ContentCalendar() {
-  const { user } = useAuth();
+  const { user, hasRole } = useAuth();
   const [rows, setRows] = useState([]);
   const [query, setQuery] = useState('');
   const [selectedCell, setSelectedCell] = useState(null);
@@ -59,6 +59,7 @@ export default function ContentCalendar() {
   const [canCreate, setCanCreate] = useState(false);
   const [canDelete, setCanDelete] = useState(false);
   const [sheetName, setSheetName] = useState('Content Calendar');
+  const [sheetCheck, setSheetCheck] = useState({ state: 'idle', message: '' });
   const gridRef = useRef(null);
   const saveQueues = useRef(new Map());
   const createInFlight = useRef(new Set());
@@ -251,6 +252,17 @@ export default function ContentCalendar() {
     load(true);
   };
 
+  const verifySheetsConnection = async () => {
+    setSheetCheck({ state: 'checking', message: 'Checking the configured Apps Script deployment and Content Calendar headers…' });
+    try {
+      const result = await contentApi.syncStatus();
+      const diagnostic = result.diagnostic || {};
+      setSheetCheck({ state: 'connected', message: `Connected to ${diagnostic.sheet || 'the configured spreadsheet'}; Apps Script validated ${diagnostic.headers?.length || 0} header columns.` });
+    } catch (checkError) {
+      setSheetCheck({ state: 'failed', message: checkError?.response?.data?.message || checkError?.message || 'Could not verify the Google Sheets connection.' });
+    }
+  };
+
   const focusCell = (rowIndex, columnIndex) => {
     const row = visibleRows[Math.max(0, Math.min(visibleRows.length - 1, rowIndex))];
     const header = SHEET_HEADERS[Math.max(0, Math.min(SHEET_HEADERS.length - 1, columnIndex))];
@@ -325,11 +337,11 @@ export default function ContentCalendar() {
   };
   const currentSaveState = savingCount ? (Object.values(cellStates).includes('retrying') ? 'Retrying…' : 'Saving…')
     : Object.values(cellStates).includes('failed') ? 'Save failed — retry the edited cell' : dirty ? 'Unsaved changes' : 'Saved';
-  const syncStateLabel = syncStatus === 'refreshing' ? 'Refreshing…'
+  const syncStateLabel = syncStatus === 'refreshing' ? 'Refreshing CRM data…'
     : syncStatus === 'loading' ? 'Loading…'
       : syncStatus === 'stale' ? 'Sync failed — showing saved CRM data'
-        : syncStatus === 'failed' ? 'Refresh failed'
-          : syncStatus === 'success' ? 'Synced' : '';
+        : syncStatus === 'failed' ? 'CRM refresh failed'
+          : syncStatus === 'success' ? 'Loaded from CRM' : '';
 
   return <main className="page content-sheet-page">
     <div className="page-header content-sheet-heading">
@@ -340,7 +352,8 @@ export default function ContentCalendar() {
     <div className="content-sheet-toolbar" role="toolbar" aria-label="Content calendar toolbar">
       {canCreate && <button type="button" className="btn btn-sm" onClick={addRow} disabled={loading || savingCount > 0}><Plus size={14} /> Add Row</button>}
       {canDelete && <button type="button" className="btn btn-sm" onClick={deleteSelected} disabled={!selectedCell || loading || savingCount > 0}><Trash2 size={14} /> Delete Selected Row</button>}
-      <button type="button" className="btn btn-sm" onClick={refresh} disabled={loading || savingCount > 0}><RefreshCw size={14} /> Refresh</button>
+      <button type="button" className="btn btn-sm" onClick={refresh} disabled={loading || savingCount > 0}><RefreshCw size={14} /> Refresh CRM</button>
+      {hasRole('admin') && <button type="button" className="btn btn-sm" onClick={verifySheetsConnection} disabled={sheetCheck.state === 'checking'}><Search size={14} />{sheetCheck.state === 'checking' ? 'Verifying Sheets…' : 'Verify Sheets connection'}</button>}
       <label className="content-sheet-search"><Search size={15} aria-hidden="true" /><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search ID, client, platform, topic" aria-label="Search ID, client, platform, or topic" /></label>
       <span className={`content-sheet-save-state ${currentSaveState.startsWith('Save failed') ? 'is-error' : ''}`} role="status" aria-live="polite">{loading ? 'Loading…' : currentSaveState}</span>
       <span className={`content-sheet-save-state ${syncStatus === 'stale' || syncStatus === 'failed' ? 'is-error' : ''}`} role="status" aria-live="polite">{syncStateLabel}</span>
@@ -348,6 +361,7 @@ export default function ContentCalendar() {
 
     {error && <div className="alert alert-error content-sheet-error" role="alert">{error}</div>}
     {syncWarning && <div className="alert alert-warning content-sheet-error" role="status">{syncWarning}</div>}
+    {sheetCheck.message && <div className={`alert ${sheetCheck.state === 'connected' ? 'alert-success' : sheetCheck.state === 'failed' ? 'alert-error' : 'alert-info'}`} role="status" aria-live="polite">{sheetCheck.message}</div>}
 
     <div className="content-sheet-grid-scroll" aria-busy={loading} ref={gridRef}>
       <table className="content-sheet-grid" onCopy={(event) => {

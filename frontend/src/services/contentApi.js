@@ -24,6 +24,8 @@ const contentApi = {
     api.get('/content/production-deadline', { params: { finalDeadline } }).then((r) => r.data.data),
   action: (id, action, payload = {}) =>
     api.post(`/content/${id}/actions/${action}`, payload, SLOW).then((r) => r.data.data),
+  editorSubmit: (id, payload = {}) =>
+    api.post(`/content/${id}/actions/editor-submit`, payload, SLOW).then((r) => r.data.data.item),
 };
 
 export default contentApi;

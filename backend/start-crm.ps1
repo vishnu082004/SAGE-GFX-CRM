@@ -1,9 +1,11 @@
+param([int]$Port = 8000)
+
 $ErrorActionPreference = 'Stop'
 
 $backendDir = $PSScriptRoot
 $python = Join-Path $backendDir '.venv\Scripts\python.exe'
 $envFile = Join-Path $backendDir '.env'
-$healthUrl = 'http://127.0.0.1:8000/api/health'
+$healthUrl = "http://127.0.0.1:$Port/api/health"
 $startupTimeoutSeconds = 90
 $mutex = $null
 $ownsMutex = $false
@@ -27,9 +29,9 @@ function Get-CrmApiHealth {
     }
 }
 
-function Get-Port8000Listeners {
+function Get-PortListeners([int]$ListenPort) {
     try {
-        $processIds = @(Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction Stop | Select-Object -ExpandProperty OwningProcess -Unique)
+        $processIds = @(Get-NetTCPConnection -LocalPort $ListenPort -State Listen -ErrorAction Stop | Select-Object -ExpandProperty OwningProcess -Unique)
         if ($processIds.Count -gt 0) { return $processIds }
     } catch {
         # Get-NetTCPConnection can be denied by Windows security policy. Use netstat below.
@@ -37,7 +39,7 @@ function Get-Port8000Listeners {
 
     $processIds = @()
     foreach ($line in (& netstat.exe -ano -p tcp 2>$null)) {
-        if ($line -match '^\s*TCP\s+\S+:8000\s+\S+\s+LISTENING\s+(\d+)\s*$') {
+        if ($line -match "^\s*TCP\s+\S+:$ListenPort\s+\S+\s+LISTENING\s+(\d+)\s*$") {
             $processIds += [int]$Matches[1]
         }
     }
@@ -85,7 +87,7 @@ try {
     $locationPushed = $true
 
     # Serialize startup so simultaneous VS Code folder-open tasks cannot launch duplicate servers.
-    $mutex = New-Object System.Threading.Mutex -ArgumentList $false, 'Local\SageGFX_CRM_Django_8000'
+    $mutex = New-Object System.Threading.Mutex -ArgumentList $false, "Local\SageGFX_CRM_Django_$Port"
     try {
         $ownsMutex = $mutex.WaitOne([TimeSpan]::FromSeconds($startupTimeoutSeconds))
     } catch [System.Threading.AbandonedMutexException] {
@@ -95,7 +97,7 @@ try {
         throw "Timed out waiting for another Sage GFX CRM startup check. Inspect port 8000 and try again."
     }
 
-    $listeners = @(Get-Port8000Listeners)
+    $listeners = @(Get-PortListeners -ListenPort $Port)
     if ($listeners.Count -gt 0) {
         if (Test-CrmApiHealthy) {
             Write-Host "Sage GFX Django API and database are already healthy at $healthUrl. Reusing the existing server."
@@ -104,7 +106,7 @@ try {
 
         $apiHealth = Get-CrmApiHealth
         if ($apiHealth -and $apiHealth.service -eq 'django') {
-            throw "Django is responding on port 8000, but its database is not healthy (reported: $($apiHealth.data.database)). Check backend/.env and the database service. No process was stopped."
+            throw "Django is responding on port $Port, but its database is not healthy (reported: $($apiHealth.data.database)). Check backend/.env and the database service. No process was stopped."
         }
 
         foreach ($listenerId in $listeners) {
@@ -115,9 +117,9 @@ try {
                     Write-Host "Sage GFX Django API is healthy at $healthUrl. Reusing the existing server."
                     return
                 }
-                throw "Python process $listenerId owns port 8000, but the Sage GFX API did not become healthy. Check that process before restarting; it was not stopped."
+                throw "Python process $listenerId owns port $Port, but the Sage GFX API did not become healthy. Check that process before restarting; it was not stopped."
             }
-            throw "Port 8000 is occupied by $($details.Name) (PID $listenerId), and it is not a healthy Sage GFX Django server. Close that application or change its port; it was not stopped."
+            throw "Port $Port is occupied by $($details.Name) (PID $listenerId), and it is not a healthy Sage GFX Django server. Close that application or change its port; it was not stopped."
         }
     }
 
@@ -161,9 +163,15 @@ print("Database connection: OK")
         Write-Warning 'CRM_DATABASE_URL is not set. Django is using its configured local SQLite database; set CRM_DATABASE_URL in backend/.env to use the MySQL development clone.'
     }
 
-    Write-Host 'Starting Sage GFX Django API on http://127.0.0.1:8000 ...'
+    Write-Host 'Checking that the database schema is current (read only)...'
+    & $python manage.py migrate --check
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Database migrations are pending. Apply them explicitly with: .\.venv\Scripts\python.exe manage.py migrate --noinput (from the backend directory). No migrations or database writes were run.'
+    }
+
+    Write-Host "Starting Sage GFX Django API on http://127.0.0.1:$Port ..."
     $serverProcess = Start-Process -FilePath $python `
-        -ArgumentList 'manage.py runserver 127.0.0.1:8000 --noreload' `
+        -ArgumentList "manage.py runserver 127.0.0.1:$Port --noreload" `
         -WorkingDirectory $backendDir -NoNewWindow -PassThru
 
     if (-not (Wait-ForCrmApi -Process $serverProcess -TimeoutSeconds $startupTimeoutSeconds)) {

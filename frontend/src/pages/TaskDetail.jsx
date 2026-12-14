@@ -106,12 +106,6 @@ export default function TaskDetail() {
     }
   }
 
-  // Employees get only the statuses the API will accept from them; the current
-  // status is always listed so the select shows the real value.
-  const statusOptions = optionsOf(TASK_STATUS).filter(
-    (o) => !can.allowedStatuses || can.allowedStatuses.includes(o.value) || o.value === task.status
-  );
-
   function onAssigneeChange(value) {
     const next = value ? Number(value) : null;
     const nextUser = users.find((u) => u.id === next);
@@ -170,17 +164,17 @@ export default function TaskDetail() {
         <div className="inline-controls">
           <div className="field">
             <label htmlFor="td-status">Status</label>
-            <select
-              id="td-status"
-              className="select"
-              value={task.status}
-              disabled={!can.canChangeStatus || busy}
-              onChange={(e) =>
-                run(() => tasksApi.setStatus(task.id, e.target.value), `Status changed to ${TASK_STATUS[e.target.value].label}.`)
-              }
-            >
-              {statusOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </select>
+            {can.canChangeStatus ? (
+              <select
+                id="td-status"
+                className="select"
+                value={task.status}
+                disabled={busy}
+                onChange={(e) => run(() => tasksApi.setStatus(task.id, e.target.value), `Status changed to ${TASK_STATUS[e.target.value].label}.`)}
+              >
+                {optionsOf(TASK_STATUS).filter((o) => can.allowedStatuses?.includes(o.value) || o.value === task.status).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+            ) : <div className="input" style={{ display: 'flex', alignItems: 'center', background: 'transparent' }}><Pill map={TASK_STATUS} value={task.status} /></div>}
           </div>
 
           <div className="field">
@@ -219,11 +213,13 @@ export default function TaskDetail() {
             )}
           </div>
         </div>
-        {!can.canChangeStatus && !can.canEdit && (
+        {!can.canChangeStatus && (
           <p className="muted" style={{ margin: '10px 0 0', fontSize: 13 }}>
-            {task.status === 'cancelled' && task.assignee
+            {can.canEdit
+              ? 'Status is read-only for Admins. The assigned employee updates it during execution.'
+              : task.status === 'cancelled' && task.assignee
               ? 'This task was cancelled. Only an admin can reopen it.'
-              : 'Only the assignee or an admin can update this task. You can still comment below.'}
+              : 'Only the assigned employee can update task status. You can still comment below.'}
           </p>
         )}
       </Card>

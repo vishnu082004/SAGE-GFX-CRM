@@ -2,15 +2,15 @@
 import hashlib
 import secrets
 import copy
-from datetime import timedelta
+from datetime import timedelta, timezone as dt_timezone
 
 import bcrypt
 from django.db import connection, transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.utils import timezone
 from rest_framework.exceptions import APIException, NotFound, ValidationError
 
-from apps.common.models import AccountCredentialToken, ActivityLog, Department, Role, User
+from apps.common.models import AccountCredentialToken, ActivityLog, Attendance, Department, Role, Task, User
 
 
 def profile(row):
@@ -74,10 +74,11 @@ def list_users(query, actor):
     search = query.get("search")
     if search:
         rows = rows.filter(Q(name__icontains=search) | Q(username__icontains=search) | Q(email__icontains=search) | Q(employee_code__icontains=search) | Q(designation__icontains=search))
-    if query.get("department_id") == "none":
-        rows = rows.filter(department_id__isnull=True)
-    elif query.get("department_id"):
-        rows = rows.filter(department_id=query["department_id"])
+    if "department_id" in query:
+        if query["department_id"] is None:
+            rows = rows.filter(department_id__isnull=True)
+        else:
+            rows = rows.filter(department_id=query["department_id"])
     if query.get("role_id"):
         rows = rows.filter(role_id=query["role_id"])
     if query.get("status"):
@@ -89,7 +90,10 @@ def list_users(query, actor):
     page, limit = query.get("page", 1), query.get("limit", 20)
     total = rows.count()
     selected = rows.order_by(order, "id")[(page - 1) * limit:page * limit]
-    return {"users": [profile(row) for row in selected], "pagination": {"page": page, "limit": limit, "total": total, "totalPages": max(1, (total + limit - 1) // limit), "hasPrev": page > 1, "hasNext": page * limit < total}}
+    selected_rows = list(selected)
+    task_counts = {row["assignee_id"]: row["count"] for row in Task.objects.filter(assignee_id__in=[user.id for user in selected_rows]).values("assignee_id").annotate(count=Count("id"))}
+    users = [{**profile(row), "assignedTaskCount": task_counts.get(row.id, 0)} for row in selected_rows]
+    return {"users": users, "pagination": {"page": page, "limit": limit, "total": total, "totalPages": max(1, (total + limit - 1) // limit), "hasPrev": page > 1, "hasNext": page * limit < total}}
 
 
 def list_roles():
@@ -98,10 +102,34 @@ def list_roles():
 
 def options(actor=None):
     rows = User.objects.filter(status="active").select_related("department").order_by("name")
-    if actor and actor.role.get("name", "").lower() == "department_manager":
-        department_id = (actor.profile.get("department") or {}).get("id")
-        rows = rows.filter(department_id=department_id) if department_id else rows.none()
-    return [{"id": row.id, "name": row.name, "designation": row.designation, "department": {"id": row.department_id, "name": row.department.name} if row.department_id else None} for row in rows]
+    role = (actor.role.get("name", "") if actor else "").lower()
+    department_name = ((actor.profile.get("department") or {}).get("name", "") if actor else "").strip().lower()
+    if role == "department_manager":
+        if department_name == "smm":
+            rows = rows.filter(department__name__in=("SMM", "Video Editing", "Video & Reel Editing", "Videography", "Designing", "Cinematographer"))
+        else:
+            department_id = (actor.profile.get("department") or {}).get("id")
+            rows = rows.filter(department_id=department_id) if department_id else rows.none()
+    elif role == "employee" and department_name == "smm":
+        rows = rows.filter(department__name__in=("SMM", "Video Editing", "Videography", "SEO", "Web Development"))
+    user_list = list(rows)
+    counts = {
+        item["assignee_id"]: item["count"]
+        for item in Task.objects.filter(assignee_id__in=[u.id for u in user_list])
+        .exclude(status__in=("completed", "cancelled"))
+        .values("assignee_id")
+        .annotate(count=Count("id"))
+    }
+    return [
+        {
+            "id": row.id,
+            "name": row.name,
+            "designation": row.designation,
+            "activeTaskCount": counts.get(row.id, 0),
+            "department": {"id": row.department_id, "name": row.department.name} if row.department_id else None,
+        }
+        for row in user_list
+    ]
 
 
 def registration_requests():
@@ -165,12 +193,20 @@ def _active_admin_guard(row, *, deactivating=False, new_role_id=None):
 
 def _close_sessions(user_id, reason):
     now = timezone.now()
-    with connection.cursor() as cursor:
-        cursor.execute("SELECT id, login_at FROM attendance WHERE user_id=%s AND session_status='open' FOR UPDATE", [user_id])
-        sessions = cursor.fetchall()
-        for session_id, login_at in sessions:
+    with transaction.atomic():
+        sessions = list(Attendance.objects.select_for_update().filter(user_id=user_id, session_status="open"))
+        for session in sessions:
+            login_at = session.login_at
+            if timezone.is_naive(login_at):
+                login_at = timezone.make_aware(login_at, dt_timezone.utc)
             duration = max(0, int((now - login_at).total_seconds() // 60))
-            cursor.execute("UPDATE attendance SET logout_at=%s, duration_minutes=%s, session_status='closed', notes=%s, updated_at=%s WHERE id=%s AND session_status='open'", [now, duration, reason[:1000], now, session_id])
+            Attendance.objects.filter(pk=session.id, user_id=user_id, session_status="open").update(
+                logout_at=now,
+                duration_minutes=duration,
+                session_status="closed",
+                notes=reason[:1000],
+                updated_at=now,
+            )
 
 
 def update_user(user_id, data, actor):

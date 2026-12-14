@@ -5,7 +5,7 @@ import { Pencil, Trash2, Plus } from 'lucide-react';
 import projectsApi from '../services/projectsApi';
 import { apiErrorMessage } from '../services/api';
 import useAuth from '../hooks/useAuth';
-import { PROJECT_STATUS, TASK_STATUS, PRIORITY } from '../constants/labels';
+import { CONTENT_STAGE, PROJECT_STATUS, TASK_STATUS, PRIORITY } from '../constants/labels';
 import { formatDate, formatDateTime, daysLabel } from '../utils/format';
 import Pill from '../components/Pill';
 import Card from '../components/Card';
@@ -26,8 +26,10 @@ import { Loading } from '../components/States';
 export default function ProjectDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { hasRole } = useAuth();
+  const { user, hasRole } = useAuth();
   const isAdmin = hasRole('admin');
+  const isSmmUser = (user?.department?.name || '').trim().toLowerCase() === 'smm';
+  const canCreateTask = isAdmin || hasRole('department_manager') || isSmmUser;
 
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -35,6 +37,7 @@ export default function ProjectDetail() {
   const setNotice = useNotice();
   const [editing, setEditing] = useState(false);
   const [addingTask, setAddingTask] = useState(false);
+  const [milestone, setMilestone] = useState({ title: '', dueDate: '', notes: '' });
   const [loggingComm, setLoggingComm] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -62,7 +65,7 @@ export default function ProjectDetail() {
   }
   if (!data) return <Loading block />;
 
-  const { project, team, tasks, content, progress, deadlines, communications, activity } = data;
+  const { project, team, tasks, milestones = [], content, progress, deadlines, communications, activity } = data;
 
   return (
     <div>
@@ -123,10 +126,14 @@ export default function ProjectDetail() {
             )}
           </Card>
 
+          <Card title={`Milestones (${milestones.length})`} action={isAdmin ? <form style={{ display: 'flex', gap: 6 }} onSubmit={async (e) => { e.preventDefault(); try { await projectsApi.createMilestone(project.id, { ...milestone, dueDate: milestone.dueDate || null }); setMilestone({ title: '', dueDate: '', notes: '' }); await load(); } catch (err) { setError(apiErrorMessage(err, 'Could not create milestone')); } }}><input className="input" aria-label="Milestone title" placeholder="Milestone title" required value={milestone.title} onChange={(e) => setMilestone({ ...milestone, title: e.target.value })} /><input className="input" aria-label="Milestone due date" type="date" value={milestone.dueDate} onChange={(e) => setMilestone({ ...milestone, dueDate: e.target.value })} /><button className="btn btn-sm btn-primary"><Plus size={13} />Add</button></form> : null}>
+            {milestones.length === 0 ? <p className="muted" style={{ margin: 0 }}>No milestones recorded.</p> : <ul className="list-plain">{milestones.map((m) => <li key={m.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}><span><strong>{m.title}</strong><span className="muted"> · {formatDate(m.dueDate)}</span></span>{isAdmin && <span style={{ display: 'flex', gap: 6 }}><button type="button" className="btn btn-sm" onClick={async () => { try { await projectsApi.updateMilestone(project.id, m.id, { status: m.status === 'completed' ? 'pending' : 'completed' }); await load(); } catch (err) { setError(apiErrorMessage(err, 'Could not update milestone')); } }}>{m.status === 'completed' ? 'Reopen' : 'Complete'}</button><button type="button" className="icon-btn" aria-label={`Delete ${m.title}`} onClick={async () => { try { await projectsApi.removeMilestone(project.id, m.id); await load(); } catch (err) { setError(apiErrorMessage(err, 'Could not delete milestone')); } }}><Trash2 size={14} /></button></span>}</li>)}</ul>}
+          </Card>
+
           <Card
             title={`Tasks (${tasks.length})`}
             action={
-              isAdmin && (
+              canCreateTask && (
                 <button type="button" className="btn btn-sm" onClick={() => setAddingTask(true)}>
                   <Plus size={13} /> New task
                 </button>
@@ -165,17 +172,24 @@ export default function ProjectDetail() {
             )}
           </Card>
 
-          <Card title="Content">
+          <Card
+            title={`Content Deliverables (${content.length})`}
+            action={<Link to="/content/master" className="link" style={{ fontSize: 13 }}>Open Calendar →</Link>}
+          >
             {content.length === 0 ? (
               <p className="muted" style={{ margin: 0 }}>
-                No content items linked to this project’s tasks. The Content Calendar arrives in a later phase.
+                No content deliverables linked to this project yet.{' '}
+                <Link to="/content/sheets" className="link">Create in Content Calendar →</Link>
               </p>
             ) : (
               <ul className="list-plain">
                 {content.map((c) => (
-                  <li key={c.id}>
-                    <strong>{c.contentTopic || 'Untitled'}</strong>
-                    <span className="muted"> · {c.contentType || '—'} · {c.status} · final {formatDate(c.finalDeadline)}</span>
+                  <li key={c.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                    <span>
+                      <strong>{c.contentTopic || 'Untitled'}</strong>
+                      <span className="muted"> · {[c.platform, c.contentType].filter(Boolean).join(' · ') || '—'}{c.finalDeadline ? ` · due ${formatDate(c.finalDeadline)}` : ''}</span>
+                    </span>
+                    <Pill map={CONTENT_STAGE} value={c.status} />
                   </li>
                 ))}
               </ul>

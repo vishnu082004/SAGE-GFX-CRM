@@ -3,6 +3,7 @@ from django.utils import timezone
 
 from apps.common.models import Client, Communication, Content, Project, Task, User
 from apps.clients.services import visible_clients
+from apps.content.services import visible_content
 from apps.projects.services import _visible as visible_projects
 from apps.tasks.services import _visible as visible_tasks
 
@@ -48,9 +49,7 @@ def search(query, actor):
         values = [{"id": r.id, "name": r.name, "employeeCode": r.employee_code, "designation": r.designation, "status": r.status, "department": {"name": r.department.name} if r.department_id else None} for r in rows]
         output["employees"] = _finish(values, limit, q, lambda r: (r["name"], r["employeeCode"]))
     if "content" in requested:
-        rows = Content.objects.all()
-        if actor.role.get("name", "").lower() != "admin" and (actor.profile.get("department") or {}).get("name") not in ("SMM", "SEO", "Web Development", "Video Editing", "Videography"):
-            rows = rows.filter(Q(designer_id=actor.id) | Q(assigned_to_id=actor.id))
+        rows = visible_content(actor)
         rows = rows.filter(Q(content_topic__icontains=q) | Q(caption__icontains=q) | Q(client__name__icontains=q)).select_related("client").order_by("-content_date")[:limit + 1]
         values = [{"topic": r.content_topic, "contentDate": r.content_date.isoformat() if r.content_date else None, "platform": r.platform, "status": r.status, "client": {"name": r.client.name} if r.client_id else None} for r in rows]
         output["content"] = _finish(values, limit, q, lambda r: (r["topic"],))

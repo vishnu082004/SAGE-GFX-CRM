@@ -20,7 +20,7 @@ def _visible(actor):
     if role == "department_manager":
         scope = Q(client__project__department_id=department_id) | Q(client__task__department_id=department_id) if department_id else Q(pk=-1)
     else:
-        scope = Q(client__project__projectmember__user_id=actor.id) | Q(client__task__assignee_id=actor.id)
+        scope = Q(client__project__members__user_id=actor.id) | Q(client__task__assignee_id=actor.id)
     return Communication.objects.filter(scope).distinct()
 
 
@@ -32,7 +32,7 @@ def _client_scope(actor):
     department_id = (profile.get("department") or {}).get("id")
     if role == "department_manager":
         return Q(project__department_id=department_id) | Q(task__department_id=department_id) if department_id else Q(pk=-1)
-    return Q(project__projectmember__user_id=actor.id) | Q(task__assignee_id=actor.id)
+    return Q(project__members__user_id=actor.id) | Q(task__assignee_id=actor.id)
 
 
 def _project_scope(actor):

@@ -3,6 +3,7 @@ import { Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
 import contentWorkspaceApi from '../services/contentWorkspaceApi';
 import { CONTENT_WORKSPACE_DEPARTMENTS, canonicalDepartmentName } from '../constants/contentDepartments';
 import useAuth from '../hooks/useAuth';
+import { safeHttpUrl } from '../utils/format';
 import ContentCalendarSubnav from '../components/content/ContentCalendarSubnav';
 
 const asMessage = (e) => e?.response?.data?.message || e?.message || 'Workspace request failed.';
@@ -85,7 +86,7 @@ export default function DepartmentWorkspaces() {
         {canWrite && !column.readOnly ? column.type === 'dropdown' ? <select className="select" value={row.cells[column.id] ?? ''} onChange={(e) => setCell(row.id, column.id, e.target.value)}><option value="">—</option>{(column.options || []).map((option) => <option key={option}>{option}</option>)}</select>
           : <input className="input" type={['date', 'time', 'number', 'url'].includes(column.type) ? column.type : 'text'} value={row.cells[column.id] ?? ''} onChange={(e) => setCell(row.id, column.id, e.target.value)} />
           : column.id === 'day' && column.readOnly ? <span>{row.cells[column.id] || ''}</span>
-            : row.cells[column.id] ? <a href={String(row.cells[column.id]).startsWith('http') ? row.cells[column.id] : undefined} target="_blank" rel="noreferrer">{row.cells[column.id]}</a> : '—'}
+            : safeHttpUrl(row.cells[column.id]) ? <a href={safeHttpUrl(row.cells[column.id])} target="_blank" rel="noopener noreferrer">{row.cells[column.id]}</a> : (row.cells[column.id] || '—')}
       </td>)}{canWrite && <td><button className="icon-btn" type="button" aria-label="Delete row" onClick={() => removeRow(index)}><Trash2 size={15} /></button></td>}</tr>)}
       {!draft.rows.length && <tr><td colSpan={draft.columns.length + (canWrite ? 1 : 0)} className="muted">No workspace rows yet.</td></tr>}</tbody></table></div></section>}
   </main>;

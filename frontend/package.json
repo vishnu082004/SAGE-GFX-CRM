@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint . --ext js,jsx",
-    "test": "node tests/hiddenId.test.mjs && node tests/content-sheet.test.mjs && node tests/login-rate-limit.test.mjs",
+    "test": "node tests/hiddenId.test.mjs && node tests/content-sheet.test.mjs && node tests/api-errors.test.mjs && node tests/editor-dashboard.test.mjs && node tests/login-rate-limit.test.mjs",
     "test:ui": "node tests/uiViewports.mjs"
   },
   "dependencies": {

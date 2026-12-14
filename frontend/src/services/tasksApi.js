@@ -2,6 +2,9 @@ import api from './api';
 
 const tasksApi = {
   list: (params) => api.get('/tasks', { params }).then((r) => r.data.data),
+  dailySmmClients: (date) => api.get('/tasks/daily-smm', { params: { date } }).then((r) => r.data.data),
+  dailySmmChecklist: (clientId, date) => api.get(`/tasks/daily-smm/${clientId}`, { params: { date } }).then((r) => r.data.data),
+  saveDailySmmChecklist: (clientId, date, items) => api.put(`/tasks/daily-smm/${clientId}`, { date, items }).then((r) => r.data.data),
   /** { task, comments, history, permissions } */
   detail: (id) => api.get(`/tasks/${id}`).then((r) => r.data.data),
   create: (payload) => api.post('/tasks', payload).then((r) => r.data.data.task),

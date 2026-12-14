@@ -46,6 +46,7 @@ class TaskCreateSerializer(serializers.Serializer):
     projectId = NullableIdField(source="project_id")
     departmentId = NullableIdField(source="department_id")
     assigneeId = NullableIdField(source="assignee_id")
+    contentId = NullableIdField(source="content_id")
     startDate = OptionalDateField(label="Start date", source="start_date")
     dueDate = OptionalDateField(label="Due date", source="due_date")
     dueTime = DueTimeField(source="due_time")
@@ -62,6 +63,7 @@ class TaskUpdateSerializer(UpdateFieldsSerializer):
     projectId = NullableIdField(source="project_id")
     departmentId = NullableIdField(source="department_id")
     assigneeId = NullableIdField(source="assignee_id")
+    contentId = NullableIdField(source="content_id")
     startDate = OptionalDateField(label="Start date", source="start_date")
     dueDate = OptionalDateField(label="Due date", source="due_date")
     dueTime = DueTimeField(source="due_time")
@@ -113,3 +115,14 @@ class TaskListQuerySerializer(PagingQuerySerializer):
         if parsed < 1 or parsed > 2147483647:
             raise serializers.ValidationError("Invalid id")
         return parsed
+
+
+class DailyChecklistItemWriteSerializer(serializers.Serializer):
+    activityKey = serializers.CharField(max_length=40, source="activity_key")
+    itemKey = serializers.CharField(max_length=40, source="item_key")
+    isCompleted = serializers.BooleanField(source="is_completed")
+
+
+class DailyChecklistWriteSerializer(serializers.Serializer):
+    date = serializers.DateField()
+    items = DailyChecklistItemWriteSerializer(many=True, allow_empty=False)

@@ -18,48 +18,20 @@ const when = (c) => `${formatDate(c.commDate)}${c.commTime ? ` · ${c.commTime}`
 
 export function CommunicationTable({ items, onOpen, showClient = true }) {
   return (
-    <div className="table-wrap">
-      <table className="table">
-        <thead>
-          <tr>
-            <th>When</th>
-            <th>Type</th>
-            {showClient && <th>Client</th>}
-            <th>Message</th>
-            <th>Linked to</th>
-            <th>Added by</th>
-            <th>Follow-up</th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.length === 0 && (
-            <tr><td colSpan={showClient ? 7 : 6} className="empty">No communications found.</td></tr>
-          )}
-          {items.map((c) => (
-            <tr key={c.id} className="clickable-row" onClick={() => onOpen(c)}>
-              <td style={{ whiteSpace: 'nowrap' }}>{when(c)}</td>
-              <td><Pill map={COMM_TYPE_PILL} value={c.commType} /></td>
-              {showClient && <td>{c.client.name}</td>}
-              <td style={{ maxWidth: 320 }}>
-                <button type="button" className="link-button clamp-2" onClick={(e) => { e.stopPropagation(); onOpen(c); }}>
-                  {c.message || c.notes || '—'}
-                </button>
-              </td>
-              <td className="muted" style={{ fontSize: 13 }}>
-                {[c.project?.name, c.content?.topic].filter(Boolean).join(' · ') || '—'}
-              </td>
-              <td className="muted">{c.addedBy?.name || '—'}</td>
-              <td style={{ whiteSpace: 'nowrap' }}>
-                {c.followUpDate ? (
-                  <span className={c.followUpDue ? 'overdue-text' : ''}>
-                    <CalendarClock size={12} style={{ verticalAlign: -1 }} /> {formatDate(c.followUpDate)}
-                  </span>
-                ) : <span className="muted">—</span>}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="communication-card-grid">
+      {items.length === 0 && <p className="empty">No communications found.</p>}
+      {items.map((c) => <button type="button" key={c.id} className="card communication-card" onClick={() => onOpen(c)}>
+        <div className="communication-card-top"><Pill map={COMM_TYPE_PILL} value={c.commType} /><span className="muted">{when(c)}</span></div>
+        <strong className="communication-card-subject">{c.subject || c.message || 'Communication'}</strong>
+        <span className="communication-card-summary">{c.summary || c.message || c.notes || 'No summary recorded.'}</span>
+        <span className="communication-card-footer">
+          <span>{showClient ? c.client?.name || 'Client not specified' : c.project?.name || c.client?.name || 'Related record'}</span>
+          <span>{c.project?.name || 'No project link'}</span>
+          {c.content?.topic && <span>Content: {c.content.topic}</span>}
+          <span>{c.addedBy?.name || '—'}</span>
+          {c.followUpDate && <span className={c.followUpDue ? 'overdue-text' : ''}><CalendarClock size={12} /> {formatDate(c.followUpDate)}</span>}
+        </span>
+      </button>)}
     </div>
   );
 }

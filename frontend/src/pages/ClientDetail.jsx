@@ -5,7 +5,7 @@ import { Pencil, Trash2, Plus } from 'lucide-react';
 import clientsApi from '../services/clientsApi';
 import { apiErrorMessage } from '../services/api';
 import useAuth from '../hooks/useAuth';
-import { CLIENT_STATUS, PROJECT_STATUS, TASK_STATUS, PRIORITY, optionsOf } from '../constants/labels';
+import { CLIENT_STATUS, CONTENT_STAGE, PROJECT_STATUS, TASK_STATUS, PRIORITY, optionsOf } from '../constants/labels';
 import { formatDate, formatDateTime } from '../utils/format';
 import Pill from '../components/Pill';
 import Card from '../components/Card';
@@ -62,7 +62,7 @@ export default function ClientDetail() {
   }
   if (!data) return <Loading block />;
 
-  const { client, summary, projects, recentTasks, communications, activity } = data;
+  const { client, summary, projects, recentTasks, content = [], assignedEditors = [], communications, activity } = data;
 
   async function changeStatus(status) {
     try {
@@ -193,6 +193,34 @@ export default function ClientDetail() {
           </Card>
 
           <Card
+            title={`Content Deliverables (${content.length})`}
+            action={<Link to="/content/master" className="link" style={{ fontSize: 13 }}>Content Calendar →</Link>}
+          >
+            {content.length === 0 ? (
+              <p className="muted" style={{ margin: 0 }}>No content deliverables scheduled for this client yet.</p>
+            ) : (
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr><th>Topic</th><th>Format</th><th>Stage</th><th>Editor / Owner</th><th>Date</th></tr>
+                  </thead>
+                  <tbody>
+                    {content.map((c) => (
+                      <tr key={c.id}>
+                        <td><strong>{c.topic}</strong></td>
+                        <td className="muted">{[c.platform, c.contentType].filter(Boolean).join(' · ') || '—'}</td>
+                        <td><Pill map={CONTENT_STAGE} value={c.status} /></td>
+                        <td className="muted">{c.designer?.name || c.assignedTo?.name || 'Unassigned'}</td>
+                        <td className="muted">{formatDate(c.contentDate)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+
+          <Card
             title="Communications"
             action={
               <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
@@ -213,6 +241,8 @@ export default function ClientDetail() {
               <dt>Contact person</dt><dd>{client.contactPerson || '—'}</dd>
               <dt>Phone</dt><dd>{client.phone ? <a href={`tel:${client.phone}`} className="link">{client.phone}</a> : '—'}</dd>
               <dt>Email</dt><dd>{client.email ? <a href={`mailto:${client.email}`} className="link">{client.email}</a> : '—'}</dd>
+              <dt>Services</dt><dd>{client.services?.length ? client.services.map((service) => service.name).join(', ') : '—'}</dd>
+              <dt>Assigned editors</dt><dd>{assignedEditors.length ? assignedEditors.map((ed) => ed.name).join(', ') : 'None assigned'}</dd>
               <dt>Address</dt><dd className="pre-wrap">{client.address || '—'}</dd>
               <dt>Start date</dt><dd>{formatDate(client.startDate)}</dd>
               <dt>Created</dt><dd>{formatDateTime(client.createdAt)}</dd>

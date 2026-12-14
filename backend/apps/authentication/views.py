@@ -6,8 +6,8 @@ from rest_framework.response import Response
 from apps.common.models import Department
 from .authentication import LegacyJWTAuthentication
 from .permissions import IsAdminRole
-from .services import close_session, complete_credential_setup, count_failed_login, login, login_throttle, register_employee
-from .serializers import CredentialSetupSerializer, EmployeeRegistrationSerializer, LoginSerializer
+from .services import close_session, complete_credential_setup, count_failed_login, endpoint_throttle, login, login_throttle, refresh_access_token, register_employee
+from .serializers import CredentialSetupSerializer, EmployeeRegistrationSerializer, LoginSerializer, RefreshSerializer
 
 
 def _ok(data, message):
@@ -35,7 +35,31 @@ def login_view(request):
 @api_view(["POST"])
 @authentication_classes([])
 @permission_classes([AllowAny])
+def refresh_view(request):
+    retry = endpoint_throttle(request, "refresh", limit=30, window=5 * 60)
+    if retry:
+        raise Throttled(wait=retry, detail="Too many refresh requests. Try again shortly.")
+    serializer = RefreshSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    try:
+        result = refresh_access_token(serializer.validated_data["refreshToken"])
+    except AuthenticationFailed as exc:
+        return Response({
+            "success": False,
+            "message": str(exc.detail),
+            "data": None,
+            "code": str(exc.get_codes()).upper(),
+        }, status=401)
+    return _ok(result, "Session refreshed")
+
+
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
 def register_view(request):
+    retry = endpoint_throttle(request, "register", limit=10, window=15 * 60)
+    if retry:
+        raise Throttled(wait=retry, detail="Too many registration attempts. Try again later.")
     serializer = EmployeeRegistrationSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     result = register_employee(serializer.validated_data, request)
@@ -82,6 +106,9 @@ def admin_check_view(request):
 @authentication_classes([])
 @permission_classes([AllowAny])
 def credential_setup_view(request):
+    retry = endpoint_throttle(request, "credential-setup", limit=10, window=15 * 60)
+    if retry:
+        raise Throttled(wait=retry, detail="Too many credential setup attempts. Try again later.")
     serializer = CredentialSetupSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     complete_credential_setup(serializer.validated_data)

@@ -3,8 +3,17 @@ import re
 from rest_framework import serializers
 
 from apps.common.serializers import EnumField, OptionalDateField, OptionalTextField, PagingQuerySerializer, UpdateFieldsSerializer
+from apps.common.models import Service, User
 
 CLIENT_STATUSES = ("active", "inactive", "on_hold", "completed")
+VIDEO_EDITOR_DEPARTMENTS = ("Video Editing", "Video & Reel Editing")
+
+
+def _eligible_video_editors():
+    return User.objects.filter(
+        role__name="employee",
+        department__name__in=VIDEO_EDITOR_DEPARTMENTS,
+    )
 
 
 class ClientNameField(serializers.CharField):
@@ -59,6 +68,8 @@ class ClientCreateSerializer(serializers.Serializer):
     address = OptionalTextField(max_length=2000, label="Address")
     startDate = OptionalDateField(label="Start date", source="start_date")
     notes = OptionalTextField(max_length=5000, label="Notes")
+    serviceIds = serializers.PrimaryKeyRelatedField(source="service_ids", many=True, queryset=Service.objects.all(), required=False)
+    editorIds = serializers.PrimaryKeyRelatedField(source="editor_ids", many=True, queryset=_eligible_video_editors(), required=False)
 
 
 class ClientUpdateSerializer(UpdateFieldsSerializer):
@@ -71,6 +82,8 @@ class ClientUpdateSerializer(UpdateFieldsSerializer):
     address = OptionalTextField(max_length=2000, label="Address")
     startDate = OptionalDateField(label="Start date", source="start_date")
     notes = OptionalTextField(max_length=5000, label="Notes")
+    serviceIds = serializers.PrimaryKeyRelatedField(source="service_ids", many=True, queryset=Service.objects.all(), required=False)
+    editorIds = serializers.PrimaryKeyRelatedField(source="editor_ids", many=True, queryset=_eligible_video_editors(), required=False)
 
 
 class ClientStatusSerializer(serializers.Serializer):

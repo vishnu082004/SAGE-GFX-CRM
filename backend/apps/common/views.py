@@ -24,17 +24,10 @@ def health(request):
         database = "connected"
     except (DatabaseError, ImproperlyConfigured, RuntimeError) as exc:
         target = connection.settings_dict
-        logger.error(
-            "Health-check database target: backend=%s host=%s port=%s database=%s",
-            target.get("ENGINE", "unknown"),
-            target.get("HOST") or "(not configured)",
-            target.get("PORT") or "(not configured)",
-            target.get("NAME") or "(not configured)",
-        )
         if settings.DEBUG:
-            logger.exception("Database check failed in /api/health")
+            logger.exception("Database check failed in /api/health (engine=%s)", target.get("ENGINE", "unknown"))
         else:
-            logger.error("Database check failed in /api/health: %s", type(exc).__name__)
+            logger.error("Health-check database error: %s", type(exc).__name__)
 
     database_connected = database == "connected"
     return Response({

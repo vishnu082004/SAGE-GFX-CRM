@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Check, RefreshCw, Send } from 'lucide-react';
+import { Check, Download, ExternalLink, RefreshCw, Send } from 'lucide-react';
 import contentApprovalApi from '../services/contentApprovalApi';
 import ContentCalendarSubnav from '../components/content/ContentCalendarSubnav';
 import contentApi from '../services/contentApi';
 import useAuth from '../hooks/useAuth';
+import { safeHttpUrl } from '../utils/format';
+import Modal from '../components/Modal';
 
 const RESPONSE_OPTIONS = [
   ['approved', 'Approved'], ['rejected', 'Rejected'], ['changes_requested', 'Changes requested'],
@@ -28,6 +30,7 @@ export default function ClientApprovalCenter() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [previewApproval, setPreviewApproval] = useState(null);
 
   const load = useCallback(async () => {
     setBusy(true); setError('');
@@ -111,13 +114,18 @@ export default function ClientApprovalCenter() {
       <header className="card-head approval-panel-head"><div><h2>Submission history</h2><p>Review responses and record the next action for each submission.</p></div><span className="approval-count">{approvals.length} {approvals.length === 1 ? 'submission' : 'submissions'}</span></header>
       <div className="card-body approval-panel-body">
       {busy && !approvals.length ? <p className="muted approval-empty">Loading approval records…</p> : !approvals.length ? <p className="empty approval-empty">No client submissions have been recorded.</p> :
-        <div className="table-wrap"><table className="data-table"><thead><tr><th>Client / Content</th><th>Team</th><th>Version</th><th>Channel</th><th>Submitted</th><th>Status</th><th>Feedback</th><th>Response actions</th></tr></thead><tbody>
+        <div className="table-wrap"><table className="data-table"><thead><tr><th>Client / Content</th><th>Type / Assigned employee</th><th>Team</th><th>Version</th><th>Channel</th><th>Submitted</th><th>Status</th><th>Feedback</th><th>Creative</th><th>Response actions</th></tr></thead><tbody>
           {approvals.map((row) => {
             const draft = responseById[row.id] || {};
+            const contentItem = content.find((item) => String(item.id) === String(row.contentId));
+            const rawCreativeUrl = row.submissionLink || contentItem?.finalDeliveryLink || contentItem?.draftLink || '';
+            const creativeUrl = safeHttpUrl(rawCreativeUrl);
             return <tr key={row.id}>
               <td><strong>{row.client?.name}</strong><br />{row.contentTitle || `Content ${row.contentId}`}</td>
+              <td>{contentItem?.contentType || '—'}<br /><span className="muted">{contentItem?.assignedTo?.name || 'Unassigned'}</span></td>
               <td>{row.department || '—'}</td><td>v{row.submissionVersion}</td><td>{label(row.channel)}</td><td>{row.submittedAt ? new Date(row.submittedAt).toLocaleString() : '—'}</td>
               <td>{label(row.responseStatus)}</td><td>{row.responses?.length ? row.responses.map((response) => <small className="approval-response-event" key={response.id}>{label(response.status)}{response.feedback ? ` · ${response.feedback}` : ''}{response.responseDate ? ` · ${new Date(response.responseDate).toLocaleDateString()}` : ''}</small>) : row.clientFeedback || '—'}{row.correctionTaskId && <small className="muted">Task #{row.correctionTaskId}</small>}</td>
+              <td>{creativeUrl ? <div className="approval-creative-actions"><button type="button" className="btn btn-sm" onClick={() => setPreviewApproval({ row, contentItem, url: creativeUrl })}><ExternalLink size={13} /> View</button><a className="btn btn-sm" href={creativeUrl} download target="_blank" rel="noopener noreferrer"><Download size={13} /> Download</a></div> : (rawCreativeUrl || '—')}</td>
               <td><div className="approval-actions">
                 <select className="select" aria-label={`Response for submission ${row.id}`} value={draft.status || 'approved'} onChange={(e) => setResponseById((old) => ({ ...old, [row.id]: { ...draft, status: e.target.value } }))}>
                   {RESPONSE_OPTIONS.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
@@ -139,10 +147,17 @@ export default function ClientApprovalCenter() {
       {!revisions.length ? <p className="empty approval-empty">No revisions have been requested.</p> : <div className="table-wrap"><table className="data-table"><thead><tr><th>Content / client</th><th>Department</th><th>Version</th><th>Client feedback</th><th>Assigned to</th><th>Status / revised link</th></tr></thead><tbody>
         {revisions.map((row) => {
           const maySubmit = hasRole('admin') || (hasRole('department_manager') && user?.department?.name === row.department) || row.assignedTo?.id === user?.id;
-          return <tr key={row.id}><td><strong>{row.contentTitle}</strong><br />{row.clientName || '—'}</td><td>{row.department || '—'}</td><td>v{row.revisionNumber}</td><td>{row.feedback || '—'}</td><td>{row.assignedTo?.name || 'Unassigned'}</td><td>{row.status === 'completed' ? <span>{label(row.status)}{row.submissionLink && <a href={row.submissionLink} target="_blank" rel="noreferrer"> · revised work</a>}</span> : maySubmit ? <div className="revision-submit"><input className="input" type="url" placeholder="Revised work link" value={revisionLinks[row.id] || ''} onChange={(e) => setRevisionLinks((old) => ({ ...old, [row.id]: e.target.value }))} /><button className="btn btn-sm" type="button" disabled={busy} onClick={() => submitRevision(row)}>Submit to SMM</button></div> : label(row.status)}</td></tr>;
+          return <tr key={row.id}><td><strong>{row.contentTitle}</strong><br />{row.clientName || '—'}</td><td>{row.department || '—'}</td><td>v{row.revisionNumber}</td><td>{row.feedback || '—'}</td><td>{row.assignedTo?.name || 'Unassigned'}</td><td>{row.status === 'completed' ? <span>{label(row.status)}{safeHttpUrl(row.submissionLink) && <a href={safeHttpUrl(row.submissionLink)} target="_blank" rel="noopener noreferrer"> · revised work</a>}</span> : maySubmit ? <div className="revision-submit"><input className="input" type="url" placeholder="Revised work link" value={revisionLinks[row.id] || ''} onChange={(e) => setRevisionLinks((old) => ({ ...old, [row.id]: e.target.value }))} /><button className="btn btn-sm" type="button" disabled={busy} onClick={() => submitRevision(row)}>Submit to SMM</button></div> : label(row.status)}</td></tr>;
         })}
       </tbody></table></div>}
       </div>
     </section>
+    {previewApproval && <Modal title={`${previewApproval.row.contentTitle || 'Content'} · v${previewApproval.row.submissionVersion}`} onClose={() => setPreviewApproval(null)} width="760px">
+      <div className="approval-version-preview">
+        <p><strong>{previewApproval.row.client?.name || 'Client'}</strong> · {previewApproval.contentItem?.contentType || 'Creative'} · {previewApproval.contentItem?.assignedTo?.name || 'Unassigned'}</p>
+        <div className="approval-creative-actions">{safeHttpUrl(previewApproval.url) && <><a className="btn btn-sm btn-primary" href={safeHttpUrl(previewApproval.url)} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} /> Open creative</a><a className="btn btn-sm" href={safeHttpUrl(previewApproval.url)} download target="_blank" rel="noopener noreferrer"><Download size={14} /> Download version</a></>}</div>
+        <section><h3>Version history</h3>{approvals.filter((row) => String(row.contentId) === String(previewApproval.row.contentId)).sort((a, b) => a.submissionVersion - b.submissionVersion).map((row) => <div className="approval-version-row" key={row.id}><span>v{row.submissionVersion} · {row.submittedAt ? new Date(row.submittedAt).toLocaleString() : 'Submission date unavailable'}</span><span>{label(row.responseStatus)}</span>{safeHttpUrl(row.submissionLink) && <a href={safeHttpUrl(row.submissionLink)} target="_blank" rel="noopener noreferrer">Open submitted version</a>}</div>)}</section>
+      </div>
+    </Modal>}
   </main>;
 }

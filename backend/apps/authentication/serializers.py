@@ -5,7 +5,19 @@ from apps.users.serializers import PasswordField, UserEmailField, UserNameField,
 class LoginSerializer(serializers.Serializer):
     identifier = serializers.CharField(max_length=150, trim_whitespace=True, error_messages={"required": "Username or email is required", "blank": "Username or email is required", "max_length": "Username or email is too long"})
     password = serializers.CharField(max_length=200, trim_whitespace=False, write_only=True, error_messages={"required": "Password is required", "blank": "Password is required", "max_length": "Password is too long"})
-    accountType = serializers.ChoiceField(choices=("admin", "employee"), default="employee")
+    # `admin` remains accepted for existing API clients and keeps its legacy
+    # meaning (either management role). The login page uses the precise options.
+    accountType = serializers.ChoiceField(
+        choices=(
+            "admin",
+            "super_admin",
+            "department_manager",
+            "smm_employee",
+            "video_editing_employee",
+            "employee",
+        ),
+        default="employee",
+    )
 
     def validate_identifier(self, value):
         if not value:
@@ -18,6 +30,10 @@ class LoginSerializer(serializers.Serializer):
         return value
 
 
+class RefreshSerializer(serializers.Serializer):
+    refreshToken = serializers.CharField(max_length=4096, trim_whitespace=True, write_only=True)
+
+
 class CredentialSetupSerializer(serializers.Serializer):
     token = serializers.CharField(min_length=32, max_length=256, trim_whitespace=True)
     password = serializers.CharField(min_length=8, max_length=72, trim_whitespace=False, write_only=True)
@@ -26,6 +42,8 @@ class CredentialSetupSerializer(serializers.Serializer):
     def validate_password(self, value):
         if len(value.encode("utf-8")) > 72:
             raise serializers.ValidationError("Password is too long (72 bytes at most)")
+        if value.isdigit():
+            raise serializers.ValidationError("Password cannot be purely numeric")
         return value
 
 

@@ -1,10 +1,10 @@
 """Project access and CRUD translated from project.service.js."""
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, Prefetch, Q
 from django.utils import timezone
 from rest_framework.exceptions import APIException, NotFound, ValidationError
 
-from apps.common.models import ActivityLog, Client, Department, Project, ProjectMember, Task, User
+from apps.common.models import ActivityLog, Client, ClientEditorAssignment, Department, Project, ProjectMember, Task, User
 from apps.clients.services import serialize_client
 
 OPEN_STATUSES = ("not_started", "in_progress", "pending_approval", "revision_required", "on_hold")
@@ -19,10 +19,17 @@ def _scope(actor):
         return Q()
     profile = actor.profile
     role = (profile.get("role") or {}).get("name")
-    dept = (profile.get("department") or {}).get("id")
+    dept_info = profile.get("department") or {}
+    dept = dept_info.get("id")
+    dept_name = (dept_info.get("name") or "").strip().lower()
+    if dept_name == "smm":
+        return Q(department_id=dept) | Q(members__user_id=actor.id) | Q(task__assignee_id=actor.id) | Q(created_by_id=actor.id)
     if role == "department_manager":
         return Q(department_id=dept) if dept else Q(pk=-1)
-    return Q(members__user_id=actor.id) | Q(task__assignee_id=actor.id)
+    scope = Q(members__user_id=actor.id) | Q(task__assignee_id=actor.id)
+    if role == "employee" and (dept_name in ("video editing", "video & reel editing")):
+        scope |= Q(client_id__in=ClientEditorAssignment.objects.filter(user_id=actor.id).values("client_id"))
+    return scope
 
 
 def _visible(actor):
@@ -40,25 +47,37 @@ def _iso(value):
     return value.isoformat() if value else None
 
 
-def serialize_project(row, *, compact=False, task_count=None, member_count=None, completed_count=None):
+def serialize_project(
+    row, *, compact=False, task_count=None, member_count=None,
+    completed_count=None, task_status_summary=None, team=None,
+):
     result = {
         "id": row.id, "projectCode": row.project_code, "name": row.name,
         "startDate": _iso(row.start_date), "endDate": _iso(row.end_date),
         "priority": row.priority, "status": row.status,
         "createdAt": _iso(row.created_at), "updatedAt": _iso(row.updated_at),
         "completedAt": _iso(row.completed_at),
+        "description": row.description,
         "client": {"id": row.client.id, "name": row.client.name, "clientCode": row.client.client_code, "status": row.client.status},
         "department": {"id": row.department.id, "name": row.department.name} if row.department_id else None,
+        "projectManager": {"id": row.project_manager_id, "name": row.project_manager.name} if row.project_manager_id else None,
         "createdBy": {"id": row.created_by.id, "name": row.created_by.name} if row.created_by_id else None,
     }
     if not compact:
-        result.update({"description": row.description, "notes": row.notes})
+        result["notes"] = row.notes
     if task_count is not None:
         result["taskCount"] = task_count
     if member_count is not None:
         result["memberCount"] = member_count
     if completed_count is not None:
         result["completedTaskCount"] = completed_count
+    if task_status_summary is not None:
+        result["remainingTaskCount"] = max(
+            0, (task_count or 0) - task_status_summary.get("completed", 0) - task_status_summary.get("cancelled", 0)
+        )
+        result["taskStatusSummary"] = task_status_summary
+    if team is not None:
+        result["team"] = team
     result["isOverdue"] = bool(row.end_date and row.end_date < timezone.localdate() and row.status in OPEN_STATUSES)
     return result
 
@@ -68,7 +87,12 @@ def _log(actor, action, project, description):
 
 
 def list_projects(query, actor):
-    rows = _visible(actor).select_related("client", "department", "created_by")
+    rows = _visible(actor).select_related("client", "department", "created_by").prefetch_related(
+        Prefetch(
+            "members",
+            queryset=ProjectMember.objects.select_related("user", "user__department").order_by("assigned_at"),
+        )
+    )
     if query.get("search"):
         term = query["search"]
         rows = rows.filter(Q(name__icontains=term) | Q(project_code__icontains=term) | Q(client__name__icontains=term))
@@ -85,9 +109,32 @@ def list_projects(query, actor):
         order = f"-{order}"
     page, limit = query.get("page", 1), query.get("limit", 20)
     total = rows.distinct().count()
-    rows = rows.annotate(task_count=Count("task", distinct=True), member_count=Count("members", distinct=True), completed_count=Count("task", filter=Q(task__status="completed"), distinct=True)).order_by(order, "id").distinct()
+    task_statuses = ("to_do", "in_progress", "waiting", "pending_approval", "revision_required", "completed", "cancelled")
+    annotations = {
+        f"task_status_{status}": Count("task", filter=Q(task__status=status), distinct=True)
+        for status in task_statuses
+    }
+    rows = rows.annotate(
+        task_count=Count("task", distinct=True),
+        member_count=Count("members", distinct=True),
+        completed_count=Count("task", filter=Q(task__status="completed"), distinct=True),
+        **annotations,
+    ).order_by(order, "id").distinct()
     selected = rows[(page - 1) * limit:page * limit]
-    items = [serialize_project(row, compact=True, task_count=row.task_count, member_count=row.member_count, completed_count=row.completed_count) for row in selected]
+    items = []
+    for row in selected:
+        summary = {status: getattr(row, f"task_status_{status}") for status in task_statuses}
+        team = [{
+            "id": member.user_id,
+            "name": member.user.name,
+            "designation": member.user.designation,
+            "status": member.user.status,
+            "department": member.user.department.name if member.user.department_id else None,
+        } for member in row.members.all()]
+        items.append(serialize_project(
+            row, compact=True, task_count=row.task_count, member_count=row.member_count,
+            completed_count=row.completed_count, task_status_summary=summary, team=team,
+        ))
     return {"projects": items, "pagination": {"page": page, "limit": limit, "total": total, "totalPages": max(1, (total + limit - 1) // limit), "hasPrev": page > 1, "hasNext": page * limit < total}}
 
 
@@ -144,7 +191,9 @@ def create_project(data, actor):
     if Project.objects.filter(project_code=code).exists():
         raise ValidationError(f'Project code "{code}" is already taken', code="DUPLICATE_FIELD")
     now, status_value = timezone.now(), data.get("status", "not_started")
-    fields = {key: value for key, value in data.items() if key in ("name", "client_id", "department_id", "start_date", "end_date", "priority", "description", "notes")}
+    fields = {key: value for key, value in data.items() if key in ("name", "client_id", "department_id", "project_manager_id", "start_date", "end_date", "description", "notes")}
+    if fields.get("project_manager_id") and not User.objects.filter(pk=fields["project_manager_id"], status="active").exists():
+        raise ValidationError("Selected project manager is not an active user", code="INVALID_PROJECT_MANAGER")
     with transaction.atomic():
         row = Project.objects.create(**fields, project_code=code, status=status_value, priority=data.get("priority", "medium"), created_by_id=actor.id, created_at=now, updated_at=now, completed_at=now if status_value == "completed" else None)
         for member_id in member_ids:
@@ -161,6 +210,8 @@ def update_project(project_id, data, actor):
         raise ValidationError("Selected client does not exist", code="INVALID_CLIENT")
     if values.get("department_id") and not Department.objects.filter(pk=values["department_id"]).exists():
         raise ValidationError("Selected department does not exist", code="INVALID_DEPARTMENT")
+    if values.get("project_manager_id") and not User.objects.filter(pk=values["project_manager_id"], status="active").exists():
+        raise ValidationError("Selected project manager is not an active user", code="INVALID_PROJECT_MANAGER")
     start_date = values.get("start_date", row.start_date)
     end_date = values.get("end_date", row.end_date)
     if start_date and end_date and end_date < start_date:
@@ -202,6 +253,6 @@ def delete_project(project_id, actor):
         error.status_code, error.default_code = 409, "PROJECT_HAS_TASKS"
         raise error
     with transaction.atomic():
-        row.delete()
         _log(actor, "DELETE_PROJECT", row, f'Deleted project "{row.name}"')
+        row.delete()
     return {"id": project_id}

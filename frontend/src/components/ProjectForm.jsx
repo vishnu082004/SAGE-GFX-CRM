@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -8,6 +8,8 @@ import clientsApi from '../services/clientsApi';
 import departmentsApi from '../services/departmentsApi';
 import usersApi from '../services/usersApi';
 import { apiErrorMessage } from '../services/api';
+import useAuth from '../hooks/useAuth';
+import { canonicalDepartmentName } from '../constants/contentDepartments';
 import { PROJECT_STATUS, PRIORITY, optionsOf } from '../constants/labels';
 import { toDateInput } from '../utils/format';
 import Modal from './Modal';
@@ -17,6 +19,7 @@ const schema = z
     name: z.string().trim().min(2, 'Project name must be at least 2 characters').max(150),
     clientId: z.string().min(1, 'Select a client'),
     departmentId: z.string().optional(),
+    projectManagerId: z.string().optional(),
     projectCode: z.string().trim().max(20).optional(),
     startDate: z.string().optional(),
     endDate: z.string().optional(),
@@ -25,28 +28,29 @@ const schema = z
     description: z.string().trim().max(10000).optional(),
     notes: z.string().trim().max(10000).optional(),
   })
-  // Same rule the API enforces; caught here so the message sits on the field.
   .refine((v) => !v.startDate || !v.endDate || v.endDate >= v.startDate, {
     message: 'End date cannot be before the start date',
     path: ['endDate'],
   });
 
-export default function ProjectForm({ project, defaultClientId, onClose, onSaved }) {
+const initials = (name = '') => name.trim().split(/\s+/).slice(0, 2).map((p) => p[0]).join('').toUpperCase() || '?';
+
+export default function ProjectForm({ project, defaultClientId, smmMode = false, onClose, onSaved }) {
   const isEdit = !!project;
+  const { user } = useAuth();
+  const isSmmUser = canonicalDepartmentName(user?.department?.name) === 'SMM';
+  const isSmmFlow = smmMode || isSmmUser;
+
   const [serverError, setServerError] = useState(null);
   const [options, setOptions] = useState({ clients: [], departments: [], users: [] });
   const [optionsError, setOptionsError] = useState(null);
   const [memberIds, setMemberIds] = useState(() => (project?.team || []).map((m) => m.user.id));
 
-  useEffect(() => {
-    Promise.all([clientsApi.options(), departmentsApi.list(), usersApi.options()])
-      .then(([clients, departments, users]) => setOptions({ clients, departments, users }))
-      .catch((err) => setOptionsError(apiErrorMessage(err, 'Could not load form options')));
-  }, []);
-
   const {
     register,
     handleSubmit,
+    setValue,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(schema),
@@ -54,6 +58,7 @@ export default function ProjectForm({ project, defaultClientId, onClose, onSaved
       name: project?.name ?? '',
       clientId: String(project?.client?.id ?? defaultClientId ?? ''),
       departmentId: project?.department ? String(project.department.id) : '',
+      projectManagerId: project?.projectManager ? String(project.projectManager.id) : '',
       projectCode: project?.projectCode ?? '',
       startDate: toDateInput(project?.startDate),
       endDate: toDateInput(project?.endDate),
@@ -64,12 +69,31 @@ export default function ProjectForm({ project, defaultClientId, onClose, onSaved
     },
   });
 
-  // Team members who have since been deactivated are not in the "active users"
-  // options, but must stay visible (and removable) on an existing project.
+  useEffect(() => {
+    Promise.all([clientsApi.options(), departmentsApi.list(), usersApi.options()])
+      .then(([clients, departments, users]) => {
+        setOptions({ clients, departments, users });
+        if (!isEdit && isSmmFlow && !watch('departmentId')) {
+          const smmDept = (departments || []).find((d) => String(d.name || '').trim().toLowerCase() === 'smm');
+          if (smmDept) setValue('departmentId', String(smmDept.id));
+        }
+      })
+      .catch((err) => setOptionsError(apiErrorMessage(err, 'Could not load form options')));
+  }, [isEdit, isSmmFlow, setValue, watch]);
+
   const existingInactive = (project?.team || [])
     .map((m) => m.user)
     .filter((u) => !options.users.some((o) => o.id === u.id));
-  const selectableUsers = [...options.users, ...existingInactive];
+
+  const selectableUsers = useMemo(() => {
+    const all = [...options.users, ...existingInactive];
+    if (!isSmmFlow) return all;
+    return [...all].sort((a, b) => {
+      const aSmm = (a.department?.name || '').toLowerCase() === 'smm' ? 0 : 1;
+      const bSmm = (b.department?.name || '').toLowerCase() === 'smm' ? 0 : 1;
+      return aSmm - bSmm || a.name.localeCompare(b.name);
+    });
+  }, [options.users, existingInactive, isSmmFlow]);
 
   function toggleMember(id) {
     setMemberIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -81,6 +105,7 @@ export default function ProjectForm({ project, defaultClientId, onClose, onSaved
       ...values,
       clientId: Number(values.clientId),
       departmentId: values.departmentId ? Number(values.departmentId) : null,
+      projectManagerId: values.projectManagerId ? Number(values.projectManagerId) : null,
       memberIds,
     };
     try {
@@ -97,17 +122,18 @@ export default function ProjectForm({ project, defaultClientId, onClose, onSaved
 
   return (
     <Modal
-      title={isEdit ? `Edit ${project.name}` : 'New project'}
+      title={isEdit ? `Edit ${project.name}` : isSmmFlow ? 'New SMM Project' : 'Create Project'}
       onClose={onClose}
-      width={640}
-      footer={
+      width={680}
+      className="reference-form-modal smm-project-modal"
+      footer={(
         <>
           <button type="button" className="btn" onClick={onClose} disabled={isSubmitting}>Cancel</button>
           <button type="submit" form="project-form" className="btn btn-primary" disabled={isSubmitting}>
-            {isSubmitting ? 'Saving…' : isEdit ? 'Save changes' : 'Create project'}
+            {isSubmitting ? 'Saving…' : isEdit ? 'Save Changes' : 'Create Project'}
           </button>
         </>
-      }
+      )}
     >
       {(serverError || optionsError) && (
         <div className="alert alert-error" role="alert">{serverError || optionsError}</div>
@@ -115,8 +141,14 @@ export default function ProjectForm({ project, defaultClientId, onClose, onSaved
 
       <form id="project-form" onSubmit={handleSubmit(onSubmit)} noValidate>
         <div className="field">
-          <label htmlFor="p-name">Project name *</label>
-          <input id="p-name" className="input" aria-invalid={!!errors.name} {...register('name')} />
+          <label htmlFor="p-name">Project Name *</label>
+          <input
+            id="p-name"
+            className="input"
+            placeholder="e.g. Christmas Social Media Campaign"
+            aria-invalid={!!errors.name}
+            {...register('name')}
+          />
           {err('name')}
         </div>
 
@@ -134,7 +166,7 @@ export default function ProjectForm({ project, defaultClientId, onClose, onSaved
           </div>
           <div className="field">
             <label htmlFor="p-dept">Department</label>
-            <select id="p-dept" className="select" {...register('departmentId')}>
+            <select id="p-dept" className="select" disabled={isSmmUser && !isEdit} {...register('departmentId')}>
               <option value="">— None —</option>
               {options.departments.map((d) => (
                 <option key={d.id} value={d.id}>{d.name}</option>
@@ -145,11 +177,11 @@ export default function ProjectForm({ project, defaultClientId, onClose, onSaved
 
         <div className="grid-2">
           <div className="field">
-            <label htmlFor="p-start">Start date</label>
+            <label htmlFor="p-start">Start Date</label>
             <input id="p-start" type="date" className="input" {...register('startDate')} />
           </div>
           <div className="field">
-            <label htmlFor="p-end">End date</label>
+            <label htmlFor="p-end">End Date</label>
             <input id="p-end" type="date" className="input" aria-invalid={!!errors.endDate} {...register('endDate')} />
             {err('endDate')}
           </div>
@@ -171,18 +203,19 @@ export default function ProjectForm({ project, defaultClientId, onClose, onSaved
         </div>
 
         <div className="field">
-          <span style={{ fontSize: 13, fontWeight: 600 }}>Team members ({memberIds.length})</span>
+          <span className="smm-field-label">Team Members ({memberIds.length})</span>
           {selectableUsers.length === 0 ? (
             <span className="hint">No active employees to assign.</span>
           ) : (
-            <div className="chip-select" role="group" aria-label="Team members">
+            <div className="smm-member-chip-grid" role="group" aria-label="Team members">
               {selectableUsers.map((u) => {
                 const checked = memberIds.includes(u.id);
                 return (
-                  <label key={u.id} className={checked ? 'checked' : ''}>
+                  <label key={u.id} className={`smm-member-chip${checked ? ' checked' : ''}`}>
                     <input type="checkbox" checked={checked} onChange={() => toggleMember(u.id)} />
-                    {u.name}
-                    {u.department?.name && <span className="muted" style={{ fontSize: 11 }}>{u.department.name}</span>}
+                    <span className="smm-member-avatar">{initials(u.name)}</span>
+                    <span className="smm-member-name">{u.name}</span>
+                    {u.department?.name && <span className="smm-member-dept">{u.department.name}</span>}
                   </label>
                 );
               })}
@@ -191,21 +224,39 @@ export default function ProjectForm({ project, defaultClientId, onClose, onSaved
         </div>
 
         <div className="field">
-          <label htmlFor="p-desc">Description</label>
-          <textarea id="p-desc" className="textarea" {...register('description')} />
-        </div>
-
-        <div className="field">
           <label htmlFor="p-notes">Notes</label>
-          <textarea id="p-notes" className="textarea" style={{ minHeight: 60 }} {...register('notes')} />
+          <textarea
+            id="p-notes"
+            className="textarea"
+            style={{ minHeight: 68 }}
+            placeholder="Add internal project notes or special instructions..."
+            {...register('notes')}
+          />
         </div>
 
-        <div className="field" style={{ marginBottom: 0 }}>
-          <label htmlFor="p-code">Project code</label>
-          <input id="p-code" className="input" {...register('projectCode')} />
-          {!isEdit && <span className="hint">Leave blank to generate one automatically.</span>}
-          {err('projectCode')}
+        <div className="grid-2">
+          <div className="field">
+            <label htmlFor="p-code">Project Code</label>
+            <input id="p-code" className="input" {...register('projectCode')} />
+            {!isEdit && <span className="hint">Leave blank to generate one automatically.</span>}
+            {err('projectCode')}
+          </div>
+          <div className="field">
+            <label htmlFor="p-manager">Project Lead / Manager</label>
+            <select id="p-manager" className="select" {...register('projectManagerId')}>
+              <option value="">Unassigned</option>
+              {options.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+            </select>
+          </div>
         </div>
+
+        <details className="reference-form-advanced">
+          <summary>Project description (optional)</summary>
+          <div className="field" style={{ marginTop: 10 }}>
+            <label htmlFor="p-desc">Description</label>
+            <textarea id="p-desc" className="textarea" {...register('description')} />
+          </div>
+        </details>
       </form>
     </Modal>
   );

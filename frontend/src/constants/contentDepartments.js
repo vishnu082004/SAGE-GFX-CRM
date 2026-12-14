@@ -10,6 +10,11 @@ export function canonicalDepartmentName(department) {
   return DEPARTMENTS.find((name) => name.toLowerCase() === value) || null;
 }
 
+export function isVideoEditorDepartment(department) {
+  const value = String(department || '').trim().toLowerCase();
+  return value === 'video editing' || value === 'video & reel editing';
+}
+
 export function workspaceDepartmentName(department) {
   const value = canonicalDepartmentName(department);
   return CONTENT_WORKSPACE_DEPARTMENTS.includes(value) ? value : null;

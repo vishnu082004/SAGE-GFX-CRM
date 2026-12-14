@@ -6,8 +6,7 @@ import clientsApi from '../services/clientsApi';
 import { apiErrorMessage } from '../services/api';
 import useAuth from '../hooks/useAuth';
 import useListQuery from '../hooks/useListQuery';
-import { CLIENT_STATUS, optionsOf } from '../constants/labels';
-import { formatDate } from '../utils/format';
+import { CLIENT_STATUS } from '../constants/labels';
 import Pill from '../components/Pill';
 import SearchInput from '../components/SearchInput';
 import SortHeader from '../components/SortHeader';
@@ -21,7 +20,7 @@ export default function Clients() {
   const { hasRole } = useAuth();
   const isAdmin = hasRole('admin');
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const { filters, setFilter, toggleSort, data, loading, error, reload } = useListQuery(
     clientsApi.list,
@@ -33,6 +32,14 @@ export default function Clients() {
   // Success messages show as toasts.
   const setNotice = useNotice();
 
+  React.useEffect(() => {
+    if (searchParams.get('create') !== '1' || !isAdmin) return;
+    setEditing({});
+    const next = new URLSearchParams(searchParams);
+    next.delete('create');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams, isAdmin]);
+
   const clients = data?.clients ?? [];
 
   return (
@@ -41,13 +48,13 @@ export default function Clients() {
         <div>
           <h1>Clients</h1>
           <p className="muted" style={{ margin: '4px 0 0', fontSize: 14 }}>
-            {isAdmin ? 'Every client the agency works with.' : 'Clients connected to your projects and tasks.'}
+            Manage agency accounts, subscribed services, and 360° profiles
           </p>
         </div>
         {isAdmin && (
           <button type="button" className="btn btn-primary" onClick={() => setEditing({})}>
             <Plus size={15} />
-            New client
+            Add Client
           </button>
         )}
       </div>
@@ -57,78 +64,53 @@ export default function Clients() {
         <SearchInput
           value={filters.search}
           onChange={(search) => setFilter({ search })}
-          placeholder="Search name, code, contact, email, phone…"
+          placeholder="Search clients..."
           width={280}
         />
-        <select
-          className="select"
-          value={filters.status}
-          onChange={(e) => setFilter({ status: e.target.value })}
-          aria-label="Filter by status"
-        >
-          <option value="">All statuses</option>
-          {optionsOf(CLIENT_STATUS).map((o) => (
-            <option key={o.value} value={o.value}>{o.label}</option>
-          ))}
-        </select>
-        {(filters.search || filters.status) && (
-          <button type="button" className="btn" onClick={() => setFilter({ search: '', status: '' })}>
+        {filters.search && (
+          <button type="button" className="btn" onClick={() => setFilter({ search: '' })}>
             Clear filters
           </button>
         )}
       </div>
 
-      <div className="table-wrap">
-        <table className="table">
+      <div className="table-wrap clients-table-wrap">
+        <table className="table clients-table">
           <thead>
             <tr>
-              <SortHeader field="clientCode" label="Code" filters={filters} onSort={toggleSort} />
               <SortHeader field="name" label="Client" filters={filters} onSort={toggleSort} />
-              <th>Contact</th>
-              <SortHeader field="status" label="Status" filters={filters} onSort={toggleSort} />
+              <th>Primary Contact</th>
+              <th>Selected Services</th>
               <th>Projects</th>
-              <th>Tasks</th>
-              <SortHeader field="startDate" label="Since" filters={filters} onSort={toggleSort} />
-              {isAdmin && <th aria-label="Actions" />}
+              <th>Status</th>
+              <th>Profile</th>
             </tr>
           </thead>
           <tbody>
             {loading && !data && (
-              <tr><td colSpan={8}><Loading block /></td></tr>
+              <tr><td colSpan={6}><Loading block /></td></tr>
             )}
             {!loading && clients.length === 0 && (
               <tr>
-                <td colSpan={8} className="empty">
+                <td colSpan={6} className="empty">
                   {filters.search || filters.status ? 'No clients match these filters.' : 'No clients yet.'}
                 </td>
               </tr>
             )}
             {clients.map((c) => (
               <tr key={c.id}>
-                <td className="muted">{c.clientCode || '—'}</td>
                 <td>
-                  <Link to={`/clients/${c.id}`} className="link">{c.name}</Link>
+                  <Link to={`/clients/${c.id}`} className="client-name-link">{c.name}</Link>
+                  {c.industry && <div className="muted">{c.industry}</div>}
                 </td>
                 <td>
-                  {c.contactPerson || <span className="muted">—</span>}
-                  {(c.phone || c.email) && (
-                    <div className="muted" style={{ fontSize: 12 }}>{c.phone || c.email}</div>
-                  )}
+                  <strong>{c.contactPerson || '—'}</strong>
+                  {c.email && <div className="muted">{c.email}</div>}
                 </td>
+                <td><div className="client-service-tags">{c.services?.length ? c.services.map((service) => <span key={service.id}>{service.name}</span>) : <span className="muted">No services selected</span>}</div></td>
+                <td>{c.projectCount ?? 0}</td>
                 <td><Pill map={CLIENT_STATUS} value={c.status} /></td>
-                <td>{c.projectCount}</td>
-                <td>{c.taskCount}</td>
-                <td className="muted">{formatDate(c.startDate)}</td>
-                {isAdmin && (
-                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                    <button type="button" className="btn btn-sm" onClick={() => setEditing(c)} aria-label={`Edit ${c.name}`}>
-                      <Pencil size={13} /> Edit
-                    </button>{' '}
-                    <button type="button" className="btn btn-sm" onClick={() => setDeleting(c)} aria-label={`Delete ${c.name}`}>
-                      <Trash2 size={13} />
-                    </button>
-                  </td>
-                )}
+                <td><Link to={`/clients/${c.id}`} className="client-profile-link">Open 360°</Link>{isAdmin && <span className="client-admin-actions"><button type="button" className="icon-btn" onClick={() => setEditing(c)} aria-label={`Edit ${c.name}`}><Pencil size={13}/></button><button type="button" className="icon-btn" onClick={() => setDeleting(c)} aria-label={`Delete ${c.name}`}><Trash2 size={13}/></button></span>}</td>
               </tr>
             ))}
           </tbody>

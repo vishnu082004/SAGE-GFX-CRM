@@ -17,13 +17,18 @@ CLIENT_STATUS = [(v, v) for v in ("active", "inactive", "on_hold", "completed")]
 PRIORITY = [(v, v) for v in ("low", "medium", "high", "urgent")]
 PROJECT_STATUS = [(v, v) for v in ("not_started", "in_progress", "pending_approval", "revision_required", "completed", "on_hold", "cancelled")]
 TASK_STATUS = [(v, v) for v in ("to_do", "in_progress", "waiting", "pending_approval", "revision_required", "completed", "cancelled")]
-CONTENT_STATUS = [(v, v) for v in ("planning", "plan_review", "plan_changes_requested", "plan_approved", "in_production", "smm_review", "final_review", "revision_requested", "approved", "published", "cancelled")]
+CONTENT_STATUS = [(v, v) for v in ("planning", "plan_review", "plan_changes_requested", "plan_approved", "in_production", "smm_review", "final_review", "revision_requested", "approved", "completed", "published", "cancelled")]
+CONTENT_PUBLISHING_STATUS = [(v, v) for v in ("not_scheduled", "scheduled", "publishing_failed", "published", "cancelled")]
 APPROVAL_STATUS = [(v, v) for v in ("not_sent", "pending", "pending_client_response", "approved", "rejected", "changes_requested", "resubmitted", "final_approved")]
 REVISION_KIND = [(v, v) for v in ("plan", "final")]
 REVISION_STATUS = [(v, v) for v in ("open", "in_progress", "completed")]
 COMMUNICATION_TYPE = [(v, v) for v in ("whatsapp", "phone", "email", "meeting", "other")]
 NOTIFICATION_TYPE = [(v, v) for v in ("new_task", "task_assigned", "reassignment", "deadline_approaching", "overdue", "approval_update", "revision_request", "production_task", "task_completed")]
 CREDENTIAL_TOKEN_PURPOSE = [(v, v) for v in ("invitation", "password_reset")]
+LEAD_STATUS = [(v, v) for v in ("new", "contacted", "qualified", "proposal", "won", "lost")]
+LEAD_PROPOSAL_STATUS = [(v, v) for v in ("draft", "sent", "accepted", "rejected", "expired")]
+LEAD_PROPOSAL_CHANNEL = [(v, v) for v in ("email", "whatsapp", "in_person", "other")]
+PROJECT_MILESTONE_STATUS = [(v, v) for v in ("pending", "in_progress", "completed", "cancelled")]
 
 
 class LegacyModel(models.Model):
@@ -131,6 +136,18 @@ class Client(LegacyModel):
         indexes = [models.Index(fields=["status"], name="idx_clients_status"), models.Index(fields=["name"], name="idx_clients_name")]
 
 
+class ClientEditorAssignment(LegacyModel):
+    id = models.AutoField(primary_key=True)
+    client = models.ForeignKey("common.Client", db_column="client_id", on_delete=models.CASCADE, related_name="editor_assignments")
+    user = models.ForeignKey("common.User", db_column="user_id", on_delete=models.CASCADE, related_name="client_editor_assignments")
+    assigned_at = models.DateTimeField(default=timezone.now)
+
+    class Meta(LegacyModel.Meta):
+        db_table = "client_editor_assignments"
+        unique_together = (("client", "user"),)
+        indexes = [models.Index(fields=["user"], name="idx_client_editor_user")]
+
+
 class Lead(LegacyModel):
     id = models.AutoField(primary_key=True)
     name = models.CharField(max_length=150)
@@ -139,17 +156,43 @@ class Lead(LegacyModel):
     email = models.CharField(max_length=150, null=True)
     phone = models.CharField(max_length=20, null=True)
     source = models.CharField(max_length=100, null=True)
-    status = models.CharField(max_length=20, default="new")
+    status = models.CharField(max_length=20, choices=LEAD_STATUS, default="new")
     estimated_value = models.DecimalField(max_digits=12, decimal_places=2, null=True)
     follow_up_date = models.DateField(null=True)
     notes = models.TextField(null=True)
+    department = models.ForeignKey("common.Department", db_column="department_id", null=True, on_delete=models.DO_NOTHING, db_constraint=False)
+    assigned_to = models.ForeignKey("common.User", db_column="assigned_to", null=True, on_delete=models.DO_NOTHING, db_constraint=False, related_name="assigned_leads")
     created_by = models.ForeignKey("common.User", db_column="created_by", null=True, on_delete=models.DO_NOTHING, db_constraint=False)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField()
 
     class Meta(LegacyModel.Meta):
         db_table = "leads"
-        indexes = [models.Index(fields=["status"], name="idx_leads_status"), models.Index(fields=["name"], name="idx_leads_name")]
+        indexes = [
+            models.Index(fields=["status"], name="idx_leads_status"),
+            models.Index(fields=["name"], name="idx_leads_name"),
+            models.Index(fields=["department"], name="idx_leads_department"),
+            models.Index(fields=["assigned_to"], name="idx_leads_assigned_to"),
+            models.Index(fields=["follow_up_date"], name="idx_leads_follow_up"),
+        ]
+
+
+class LeadProposal(LegacyModel):
+    id = models.AutoField(primary_key=True)
+    lead = models.ForeignKey("common.Lead", db_column="lead_id", on_delete=models.DO_NOTHING, db_constraint=False, related_name="proposals")
+    title = models.CharField(max_length=150)
+    amount = models.DecimalField(max_digits=12, decimal_places=2, null=True)
+    status = models.CharField(max_length=20, choices=LEAD_PROPOSAL_STATUS, default="draft")
+    delivery_channel = models.CharField(max_length=20, choices=LEAD_PROPOSAL_CHANNEL, null=True)
+    sent_at = models.DateTimeField(null=True)
+    notes = models.TextField(null=True)
+    created_by = models.ForeignKey("common.User", db_column="created_by", null=True, on_delete=models.DO_NOTHING, db_constraint=False, related_name="created_lead_proposals")
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField()
+
+    class Meta(LegacyModel.Meta):
+        db_table = "lead_proposals"
+        indexes = [models.Index(fields=["lead", "created_at"], name="idx_lead_prop_history"), models.Index(fields=["status"], name="idx_lead_prop_status")]
 
 
 class Service(LegacyModel):
@@ -196,6 +239,7 @@ class Project(LegacyModel):
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField()
     completed_at = models.DateTimeField(null=True)
+    project_manager = models.ForeignKey("common.User", db_column="project_manager_id", null=True, on_delete=models.DO_NOTHING, db_constraint=False, related_name="managed_projects")
 
     class Meta(LegacyModel.Meta):
         db_table = "projects"
@@ -215,6 +259,24 @@ class ProjectMember(LegacyModel):
         indexes = [models.Index(fields=["user"], name="idx_project_members_user")]
 
 
+class ProjectMilestone(LegacyModel):
+    id = models.AutoField(primary_key=True)
+    project = models.ForeignKey("common.Project", db_column="project_id", on_delete=models.DO_NOTHING, db_constraint=False, related_name="milestones")
+    title = models.CharField(max_length=150)
+    due_date = models.DateField(null=True)
+    status = models.CharField(max_length=12, choices=PROJECT_MILESTONE_STATUS, default="pending")
+    notes = models.TextField(null=True)
+    position = models.IntegerField(default=0)
+    completed_at = models.DateTimeField(null=True)
+    created_by = models.ForeignKey("common.User", db_column="created_by", null=True, on_delete=models.DO_NOTHING, db_constraint=False, related_name="created_project_milestones")
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField()
+
+    class Meta(LegacyModel.Meta):
+        db_table = "project_milestones"
+        indexes = [models.Index(fields=["project", "position"], name="idx_project_milestone_order")]
+
+
 class Content(LegacyModel):
     id = models.AutoField(primary_key=True)
     sheet_row_id = models.IntegerField(unique=True)
@@ -227,18 +289,29 @@ class Content(LegacyModel):
     content_topic = models.CharField(max_length=200, null=True)
     content_description = models.TextField(null=True)
     caption = models.TextField(null=True)
+    campaign = models.CharField(max_length=150, null=True)
+    hashtags = models.TextField(null=True)
+    keywords = models.TextField(null=True)
+    call_to_action = models.CharField(max_length=255, null=True)
+    production_instructions = models.TextField(null=True)
     platform = models.CharField(max_length=50, null=True)
     priority = models.CharField(max_length=6, choices=PRIORITY, default="medium")
     assigned_to = models.ForeignKey("common.User", db_column="assigned_to", null=True, on_delete=models.DO_NOTHING, db_constraint=False, related_name="assigned_content")
     designer = models.ForeignKey("common.User", db_column="designer_id", null=True, on_delete=models.DO_NOTHING, db_constraint=False, related_name="designed_content")
+    internal_reviewer = models.ForeignKey("common.User", db_column="internal_reviewer_id", null=True, on_delete=models.DO_NOTHING, db_constraint=False, related_name="reviewed_content")
     created_by = models.ForeignKey("common.User", db_column="created_by", null=True, on_delete=models.DO_NOTHING, db_constraint=False, related_name="created_content")
     updated_by = models.ForeignKey("common.User", db_column="updated_by", null=True, on_delete=models.DO_NOTHING, db_constraint=False, related_name="updated_content")
     status = models.CharField(max_length=24, choices=CONTENT_STATUS, default="planning")
     approval_status = models.CharField(max_length=24, choices=APPROVAL_STATUS, default="not_sent")
+    publishing_status = models.CharField(max_length=20, choices=CONTENT_PUBLISHING_STATUS, default="not_scheduled")
+    publishing_time = models.TimeField(null=True)
+    internal_approval_required = models.BooleanField(default=False)
+    client_approval_required = models.BooleanField(default=False)
     feedback = models.TextField(null=True)
     revision_count = models.IntegerField(default=0)
     design_deadline = models.DateField(null=True)
     final_deadline = models.DateField(null=True)
+    approval_deadline = models.DateField(null=True)
     published_date = models.DateField(null=True)
     notes = models.TextField(null=True)
     asset_link = models.CharField(max_length=500, null=True)
@@ -439,3 +512,54 @@ class ActivityLog(LegacyModel):
     class Meta(LegacyModel.Meta):
         db_table = "activity_logs"
         indexes = [models.Index(fields=["entity_type", "entity_id"], name="idx_activity_entity"), models.Index(fields=["user"], name="idx_activity_user"), models.Index(fields=["action"], name="idx_activity_action"), models.Index(fields=["created_at"], name="idx_activity_created_at")]
+
+
+class ContentWorkspace(LegacyModel):
+    """Database-backed storage for dynamic department content workspaces."""
+    id = models.AutoField(primary_key=True)
+    department = models.CharField(max_length=100, unique=True)
+    columns_json = models.JSONField(default=list)
+    rows_json = models.JSONField(default=list)
+    version = models.IntegerField(default=1)
+    is_historical = models.BooleanField(default=False)
+    updated_by = models.ForeignKey("common.User", db_column="updated_by", null=True, on_delete=models.DO_NOTHING, db_constraint=False)
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField()
+
+    class Meta(LegacyModel.Meta):
+        db_table = "content_workspaces"
+        indexes = [
+            models.Index(fields=["is_historical"], name="idx_cw_historical"),
+        ]
+
+
+class DailyChecklist(LegacyModel):
+    id = models.AutoField(primary_key=True)
+    client = models.ForeignKey("common.Client", db_column="client_id", on_delete=models.CASCADE, related_name="daily_checklists")
+    checklist_date = models.DateField()
+    created_by = models.ForeignKey("common.User", db_column="created_by_id", null=True, on_delete=models.SET_NULL, related_name="created_daily_checklists")
+    updated_by = models.ForeignKey("common.User", db_column="updated_by_id", null=True, on_delete=models.SET_NULL, related_name="updated_daily_checklists")
+    updated_at = models.DateTimeField(default=timezone.now)
+
+    class Meta(LegacyModel.Meta):
+        db_table = "daily_smm_checklists"
+        constraints = [models.UniqueConstraint(fields=["client", "checklist_date"], name="uniq_daily_smm_client_date")]
+        indexes = [models.Index(fields=["checklist_date"], name="idx_daily_smm_date")]
+
+
+class DailyChecklistItem(LegacyModel):
+    id = models.AutoField(primary_key=True)
+    checklist = models.ForeignKey("common.DailyChecklist", db_column="checklist_id", on_delete=models.CASCADE, related_name="items")
+    activity_key = models.CharField(max_length=40)
+    activity_name = models.CharField(max_length=100)
+    activity_order = models.PositiveSmallIntegerField()
+    item_key = models.CharField(max_length=40)
+    item_name = models.CharField(max_length=150)
+    item_order = models.PositiveSmallIntegerField()
+    is_completed = models.BooleanField(default=False)
+    completed_at = models.DateTimeField(null=True)
+
+    class Meta(LegacyModel.Meta):
+        db_table = "daily_smm_checklist_items"
+        constraints = [models.UniqueConstraint(fields=["checklist", "activity_key", "item_key"], name="uniq_daily_smm_checklist_item")]
+        indexes = [models.Index(fields=["checklist", "activity_order"], name="idx_daily_smm_activity_order")]

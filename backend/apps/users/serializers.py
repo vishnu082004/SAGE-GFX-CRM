@@ -40,7 +40,7 @@ class UserEmailField(serializers.EmailField):
 
 
 class PasswordField(serializers.CharField):
-    default_error_messages = {"required": "Password is required", "blank": "Password is required", "min_length": "Password must be at least 8 characters", "max_length": "Password must be at most 72 characters", "bytes": "Password is too long (72 bytes at most)"}
+    default_error_messages = {"required": "Password is required", "blank": "Password is required", "min_length": "Password must be at least 8 characters", "max_length": "Password must be at most 72 characters", "bytes": "Password is too long (72 bytes at most)", "numeric": "Password cannot be purely numeric"}
 
     def __init__(self, **kwargs):
         super().__init__(min_length=8, max_length=72, trim_whitespace=False, write_only=True, **kwargs)
@@ -49,6 +49,8 @@ class PasswordField(serializers.CharField):
         value = super().run_validation(data)
         if len(value.encode("utf-8")) > 72:
             self.fail("bytes")
+        if value.isdigit():
+            self.fail("numeric")
         return value
 
 

@@ -16,7 +16,10 @@ import Projects from './pages/Projects.jsx';
 import ProjectDetail from './pages/ProjectDetail.jsx';
 import Tasks from './pages/Tasks.jsx';
 import TaskDetail from './pages/TaskDetail.jsx';
-import MyAttendance from './pages/MyAttendance.jsx';
+import DailySmmTasks from './pages/DailySmmTasks.jsx';
+import SmmDashboard from './pages/SmmDashboard.jsx';
+import ProductionTrackerSheet from './pages/ProductionTrackerSheet.jsx';
+import CreateTaskPage from './pages/CreateTaskPage.jsx';
 import ContentCalendar from './pages/ContentCalendar.jsx';
 import ClientApprovalCenter from './pages/ClientApprovalCenter.jsx';
 import DepartmentWorkspaces from './pages/DepartmentWorkspaces.jsx';
@@ -26,6 +29,8 @@ import Communications from './pages/Communications.jsx';
 import ActivityLogs from './pages/ActivityLogs.jsx';
 import EmployeeDashboard from './pages/EmployeeDashboard.jsx';
 import Reports from './pages/Reports.jsx';
+import Performance from './pages/Performance.jsx';
+import MyPerformance from './pages/MyPerformance.jsx';
 import Attendance from './pages/Attendance.jsx';
 import EmployeeAttendance from './pages/EmployeeAttendance.jsx';
 import CredentialSetup from './pages/CredentialSetup.jsx';
@@ -37,6 +42,28 @@ function DepartmentContentCalendar() {
   const { user, hasRole } = useAuth();
   if (!hasRole('admin') && !CONTENT_WORKSPACE_DEPARTMENTS.includes(canonicalDepartmentName(user?.department?.name))) return <Unauthorized />;
   return <ContentCalendar />;
+}
+
+function ContentAccessGuard({ children }) {
+  const { user, hasRole } = useAuth();
+  if (!hasRole('admin') && !CONTENT_WORKSPACE_DEPARTMENTS.includes(canonicalDepartmentName(user?.department?.name))) {
+    return <Unauthorized />;
+  }
+  return children;
+}
+
+function SmmAccessGuard({ children }) {
+  const { user, hasRole } = useAuth();
+  if (!hasRole('admin') && canonicalDepartmentName(user?.department?.name) !== 'SMM') return <Unauthorized />;
+  return children;
+}
+
+function TaskCreateAccessGuard({ children }) {
+  const { user, hasRole } = useAuth();
+  if (!hasRole('admin') && !hasRole('department_manager') && canonicalDepartmentName(user?.department?.name) !== 'SMM') {
+    return <Unauthorized />;
+  }
+  return children;
 }
 
 /**
@@ -65,15 +92,24 @@ export default function App() {
           <Route path="/projects" element={<Projects />} />
           <Route path="/projects/:id" element={<ProjectDetail />} />
           <Route path="/tasks" element={<Tasks />} />
+          <Route path="/tasks/editor/create" element={<TaskCreateAccessGuard><CreateTaskPage mode="editor" /></TaskCreateAccessGuard>} />
+          <Route path="/tasks/smm/create" element={<TaskCreateAccessGuard><CreateTaskPage mode="smm" /></TaskCreateAccessGuard>} />
+          <Route path="/tasks/daily-smm" element={<SmmAccessGuard><DailySmmTasks /></SmmAccessGuard>} />
+          <Route path="/tasks/daily-smm/:clientId" element={<SmmAccessGuard><DailySmmTasks /></SmmAccessGuard>} />
+          <Route path="/smm-dashboard" element={<SmmAccessGuard><SmmDashboard /></SmmAccessGuard>} />
           <Route path="/tasks/:id" element={<TaskDetail />} />
-          <Route path="/my-attendance" element={<MyAttendance />} />
           {/* No /content/:id route: the sheet ID is a grid value, never a browser route. */}
           <Route path="/content" element={<DepartmentContentCalendar />} />
-          <Route path="/content/approvals" element={<ClientApprovalCenter />} />
-          <Route path="/content/workspaces" element={<DepartmentWorkspaces />} />
-          <Route path="/content/master" element={<MasterContentCalendar />} />
+          <Route path="/content/sheets" element={<ContentAccessGuard><ProductionTrackerSheet /></ContentAccessGuard>} />
+          <Route path="/content/approvals" element={<ContentAccessGuard><ClientApprovalCenter /></ContentAccessGuard>} />
+          <Route path="/content/workspaces" element={<ContentAccessGuard><DepartmentWorkspaces /></ContentAccessGuard>} />
+          <Route path="/content/master" element={<ContentAccessGuard><MasterContentCalendar /></ContentAccessGuard>} />
           <Route path="/notifications" element={<Notifications />} />
           <Route path="/communications" element={<Communications />} />
+
+          <Route element={<RoleRoute allow={['employee']} />}>
+            <Route path="/my-performance" element={<MyPerformance />} />
+          </Route>
 
           <Route element={<RoleRoute allow={['admin', 'department_manager']} />}>
             <Route path="/employees" element={<Employees />} />
@@ -83,7 +119,7 @@ export default function App() {
             <Route path="/attendance" element={<Attendance />} />
             <Route path="/activity-logs" element={<ActivityLogs />} />
             <Route path="/reports" element={<Reports />} />
-            <Route path="/performance" element={<Reports />} />
+            <Route path="/performance" element={<Performance />} />
             <Route path="/leads" element={<Leads />} />
             <Route path="/attendance/employees/:id" element={<EmployeeAttendance />} />
           </Route>
