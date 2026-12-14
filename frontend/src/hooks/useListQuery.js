@@ -9,7 +9,11 @@ import { apiErrorMessage } from '../services/api';
  * - Out-of-order responses are dropped, so a slow earlier request cannot
  *   overwrite the result of a later one.
  */
-export default function useListQuery(fetcher, initialFilters, { pageSize = 10, debounceMs = 300 } = {}) {
+export default function useListQuery(
+  fetcher,
+  initialFilters,
+  { pageSize = 10, debounceMs = 300 } = {}
+) {
   const [filters, setFilters] = useState({ page: 1, ...initialFilters });
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -24,7 +28,8 @@ export default function useListQuery(fetcher, initialFilters, { pageSize = 10, d
 
       const params = { limit: pageSize };
       Object.entries(active).forEach(([k, v]) => {
-        if (v !== '' && v !== null && v !== undefined && v !== false) params[k] = v;
+        if (v !== '' && v !== null && v !== undefined && v !== false)
+          params[k] = v;
       });
 
       try {
@@ -44,7 +49,12 @@ export default function useListQuery(fetcher, initialFilters, { pageSize = 10, d
 
   useEffect(() => {
     const t = setTimeout(() => load(filters), debounceMs);
-    return () => clearTimeout(t);
+    return () => {
+      clearTimeout(t);
+      // Invalidate immediately on filter changes and unmount, including while
+      // the replacement request is still waiting for its debounce.
+      requestId.current += 1;
+    };
   }, [filters, load, debounceMs]);
 
   const setFilter = useCallback((patch) => {

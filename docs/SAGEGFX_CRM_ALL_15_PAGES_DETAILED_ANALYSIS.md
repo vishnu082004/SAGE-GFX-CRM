@@ -4,7 +4,7 @@ The prompt refers to a single TSX file that is not present. These findings are f
 
 ## 01 Dashboard
 
-**Actual pages:** `Home.jsx`, `AdminDashboard.jsx`, `EmployeeDashboard.jsx`, `components/dashboard/ContentManagementOverview.jsx`. `Home` branches by account role. Dashboard summaries are fetched from dashboard services; cards/charts are computed from response aggregates. Admin dashboard has eight KPI cards, a seven-day attendance chart built from persisted attendance rows, department cards, recent activity, and employee workload search/department filtering/sorting/pagination. Google Sheets KPI in ContentManagementOverview calls `contentApi.syncStatus()` and reports connected/not-configured/unavailable; it is a status probe, not a sync operation. Data remains API-dependent.
+**Actual pages:** `Home.jsx`, `AdminDashboard.jsx`, `ManagerDashboard.jsx`, `SmmDashboard.jsx`, `EditorDashboard.jsx`, and `EmployeeDashboard.jsx`. `Home` branches by account role and department. Dashboard summaries are fetched from dashboard services; cards/charts are computed from response aggregates. Admin dashboard has eight KPI cards, a seven-day attendance chart built from persisted attendance rows, department cards, recent activity, and employee workload search/department filtering/sorting/pagination. Data remains API-dependent.
 
 ## 02 Tasks
 

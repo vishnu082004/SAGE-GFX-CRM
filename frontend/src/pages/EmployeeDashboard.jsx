@@ -51,18 +51,31 @@ export default function EmployeeDashboard() {
     <div className="employee-dashboard dashboard-page">
       <div className="page-head">
         <div>
-          <h1>{greeting()}, {firstName}</h1>
+          <h1>
+            {greeting()}, {firstName}
+          </h1>
           <p className="muted" style={{ margin: '4px 0 0', fontSize: 14 }}>
-            {data ? `${formatDate(data.today)} · ` : ''}Here is the work assigned to you.
+            {data ? `${formatDate(data.today)} · ` : ''}Here is the work
+            assigned to you.
           </p>
         </div>
-        <button type="button" className="btn" onClick={load} disabled={refreshing} aria-label="Refresh dashboard">
+        <button
+          type="button"
+          className="btn"
+          onClick={load}
+          disabled={refreshing}
+          aria-label="Refresh dashboard"
+        >
           <RefreshCw size={14} className={refreshing ? 'spin' : ''} />
           Refresh
         </button>
       </div>
 
-      {error && <div className="alert alert-error" role="alert">{error}</div>}
+      {error && (
+        <div className="alert alert-error" role="alert">
+          {error}
+        </div>
+      )}
       {!data && !error && <Loading block label="Loading your work…" />}
 
       {data && (
@@ -73,7 +86,11 @@ export default function EmployeeDashboard() {
             <Stat value={data.summary.pending} label="Pending" />
             <Stat value={data.summary.inProgress} label="In progress" />
             <Stat value={data.summary.dueToday} label="Due today" />
-            <Stat value={data.summary.overdue} label="Overdue" warn={data.summary.overdue > 0} />
+            <Stat
+              value={data.summary.overdue}
+              label="Overdue"
+              warn={data.summary.overdue > 0}
+            />
             <Stat value={data.summary.total} label="Total open" />
           </div>
 
@@ -85,14 +102,27 @@ export default function EmployeeDashboard() {
               empty="Nothing overdue. Nice."
               hideWhenEmpty
             />
-            <Section title="Due today" section={data.dueToday} empty="Nothing is due today." />
-            <Section title="High priority" section={data.highPriority} empty="No high or urgent tasks open." />
+            <Section
+              title="Due today"
+              section={data.dueToday}
+              empty="Nothing is due today."
+            />
+            <Section
+              title="High priority"
+              section={data.highPriority}
+              empty="No high or urgent tasks open."
+            />
             <Section
               title={`Upcoming · next ${data.upcoming.days} days`}
               section={data.upcoming}
               empty="Nothing due in the next week."
             />
-            <Section title="Pending" section={data.pending} empty="No pending tasks." showStatus />
+            <Section
+              title="Pending"
+              section={data.pending}
+              empty="No pending tasks."
+              showStatus
+            />
             <Section
               title={`Recently completed · last ${data.recentlyCompleted.days} days`}
               section={data.recentlyCompleted}
@@ -112,15 +142,35 @@ function Headline({ summary }) {
   if (summary.total === 0) text = 'You have no open tasks.';
   else if (summary.overdue > 0 && summary.dueToday > 0)
     text = `${summary.dueToday} task${plural(summary.dueToday)} due today and ${summary.overdue} overdue — start with the overdue ones.`;
-  else if (summary.overdue > 0) text = `${summary.overdue} overdue task${plural(summary.overdue)} need${summary.overdue === 1 ? 's' : ''} attention.`;
-  else if (summary.dueToday > 0) text = `${summary.dueToday} task${plural(summary.dueToday)} due today.`;
-  else text = `Nothing is due today. ${summary.total} open task${plural(summary.total)} in total.`;
+  else if (summary.overdue > 0)
+    text = `${summary.overdue} overdue task${plural(summary.overdue)} need${summary.overdue === 1 ? 's' : ''} attention.`;
+  else if (summary.dueToday > 0)
+    text = `${summary.dueToday} task${plural(summary.dueToday)} due today.`;
+  else
+    text = `Nothing is due today. ${summary.total} open task${plural(summary.total)} in total.`;
 
-  const tone = summary.overdue > 0 ? 'alert-error' : summary.dueToday > 0 ? 'alert-info' : 'alert-success';
-  return <div className={`alert ${tone}`} role="status" style={{ fontSize: 14 }}>{text}</div>;
+  const tone =
+    summary.overdue > 0
+      ? 'alert-error'
+      : summary.dueToday > 0
+        ? 'alert-info'
+        : 'alert-success';
+  return (
+    <div className={`alert ${tone}`} role="status" style={{ fontSize: 14 }}>
+      {text}
+    </div>
+  );
 }
 
-function Section({ title, section, empty, tone, completed = false, showStatus = false, hideWhenEmpty = false }) {
+function Section({
+  title,
+  section,
+  empty,
+  tone,
+  completed = false,
+  showStatus = false,
+  hideWhenEmpty = false,
+}) {
   if (hideWhenEmpty && section.count === 0) return null;
 
   return (
@@ -128,23 +178,35 @@ function Section({ title, section, empty, tone, completed = false, showStatus = 
       className={tone === 'danger' ? 'card-danger' : ''}
       title={
         <span>
-          {title} <span className="muted" style={{ fontWeight: 400 }}>({section.count})</span>
+          {title}{' '}
+          <span className="muted" style={{ fontWeight: 400 }}>
+            ({section.count})
+          </span>
         </span>
       }
     >
       {section.tasks.length === 0 ? (
-        <p className="muted" style={{ margin: 0 }}>{empty}</p>
+        <p className="muted" style={{ margin: 0 }}>
+          {empty}
+        </p>
       ) : (
         <>
           <ul className="list-plain task-rows">
             {section.tasks.map((t) => (
-              <TaskRow key={t.id} task={t} completed={completed} showStatus={showStatus} />
+              <TaskRow
+                key={t.id}
+                task={t}
+                completed={completed}
+                showStatus={showStatus}
+              />
             ))}
           </ul>
           {section.count > section.tasks.length && (
             <p style={{ margin: '10px 0 0', fontSize: 13 }}>
               Showing {section.tasks.length} of {section.count}.{' '}
-              <Link to="/tasks" className="link">See all tasks →</Link>
+              <Link to="/tasks" className="link">
+                See all tasks →
+              </Link>
             </p>
           )}
         </>
@@ -154,18 +216,40 @@ function Section({ title, section, empty, tone, completed = false, showStatus = 
 }
 
 function TaskRow({ task, completed, showStatus }) {
-  const context = [task.client?.name, task.project?.name].filter(Boolean).join(' · ');
+  const context = [task.client?.name, task.project?.name]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <li>
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'flex-start' }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          gap: 10,
+          alignItems: 'flex-start',
+        }}
+      >
         <div style={{ minWidth: 0 }}>
-          <Link to={`/tasks/${task.id}`} className="link">{task.title}</Link>
-          <div className="muted" style={{ fontSize: 12, display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 2 }}>
+          <Link to={`/tasks/${task.id}`} className="link">
+            {task.title}
+          </Link>
+          <div
+            className="muted"
+            style={{
+              fontSize: 12,
+              display: 'flex',
+              gap: 8,
+              flexWrap: 'wrap',
+              marginTop: 2,
+            }}
+          >
             <span>{task.taskCode}</span>
             {context && <span>{context}</span>}
             {task.commentCount > 0 && (
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+              <span
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}
+              >
                 <MessageSquare size={11} /> {task.commentCount}
               </span>
             )}
@@ -174,9 +258,14 @@ function TaskRow({ task, completed, showStatus }) {
         <div style={{ textAlign: 'right', flexShrink: 0 }}>
           {!completed && <Pill map={PRIORITY} value={task.priority} />}
           {(showStatus || completed) && (
-            <div style={{ marginTop: completed ? 0 : 4 }}><Pill map={TASK_STATUS} value={task.status} /></div>
+            <div style={{ marginTop: completed ? 0 : 4 }}>
+              <Pill map={TASK_STATUS} value={task.status} />
+            </div>
           )}
-          <div className="muted" style={{ fontSize: 12, marginTop: 4, whiteSpace: 'nowrap' }}>
+          <div
+            className="muted"
+            style={{ fontSize: 12, marginTop: 4, whiteSpace: 'nowrap' }}
+          >
             {completed
               ? `Done ${formatDate(task.completedAt)}`
               : task.dueDate

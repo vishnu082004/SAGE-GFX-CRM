@@ -14,7 +14,10 @@ const base = {
     .trim()
     .min(3, 'Username must be at least 3 characters')
     .max(50)
-    .regex(/^[a-zA-Z0-9._-]+$/, 'Letters, numbers, dots, underscores and hyphens only'),
+    .regex(
+      /^[a-zA-Z0-9._-]+$/,
+      'Letters, numbers, dots, underscores and hyphens only'
+    ),
   email: z.string().trim().email('Enter a valid email address').max(150),
   mobile: z
     .string()
@@ -51,7 +54,13 @@ function toDateInput(value) {
   return value ? String(value).slice(0, 10) : '';
 }
 
-export default function EmployeeForm({ employee, departments, roles, onClose, onSaved }) {
+export default function EmployeeForm({
+  employee,
+  departments,
+  roles,
+  onClose,
+  onSaved,
+}) {
   const isEdit = !!employee;
   const [serverError, setServerError] = useState(null);
   const [credentialLink, setCredentialLink] = useState('');
@@ -92,21 +101,40 @@ export default function EmployeeForm({ employee, departments, roles, onClose, on
         await usersApi.update(employee.id, payload);
         onSaved(`${payload.name} updated.`);
       } else {
-        const invitation = await usersApi.create({ name: payload.name, email: payload.email, roleId: payload.roleId, departmentId: payload.departmentId, designation: payload.designation, employeeCode: payload.employeeCode });
-        setCredentialLink(`${window.location.origin}/credential-setup?purpose=invitation&token=${encodeURIComponent(invitation.setupToken)}`);
+        const invitation = await usersApi.create({
+          name: payload.name,
+          email: payload.email,
+          roleId: payload.roleId,
+          departmentId: payload.departmentId,
+          designation: payload.designation,
+          employeeCode: payload.employeeCode,
+        });
+        setCredentialLink(
+          `${window.location.origin}/credential-setup?purpose=invitation&token=${encodeURIComponent(invitation.setupToken)}`
+        );
       }
     } catch (err) {
       setServerError(apiErrorMessage(err, 'Could not save the employee'));
     }
   }
 
-  const field = (id, label, inputProps = {}, { required = false, hint = null } = {}) => (
+  const field = (
+    id,
+    label,
+    inputProps = {},
+    { required = false, hint = null } = {}
+  ) => (
     <div className="field">
       <label htmlFor={id}>
         {label}
         {required ? ' *' : ''}
       </label>
-      <input id={id} className="input" aria-invalid={!!errors[id]} {...inputProps} />
+      <input
+        id={id}
+        className="input"
+        aria-invalid={!!errors[id]}
+        {...inputProps}
+      />
       {hint && <span className="hint">{hint}</span>}
       {errors[id] && <span className="field-error">{errors[id].message}</span>}
     </div>
@@ -118,7 +146,16 @@ export default function EmployeeForm({ employee, departments, roles, onClose, on
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="btn" onClick={() => credentialLink ? onSaved(`${employee?.name || 'Employee'} invitation created.`) : onClose()} disabled={isSubmitting}>
+          <button
+            type="button"
+            className="btn"
+            onClick={() =>
+              credentialLink
+                ? onSaved(`${employee?.name || 'Employee'} invitation created.`)
+                : onClose()
+            }
+            disabled={isSubmitting}
+          >
             {credentialLink ? 'Done' : 'Cancel'}
           </button>
           <button
@@ -127,16 +164,38 @@ export default function EmployeeForm({ employee, departments, roles, onClose, on
             className="btn btn-primary"
             disabled={isSubmitting || !!credentialLink}
           >
-            {isSubmitting ? 'Saving…' : credentialLink ? 'Invitation created' : isEdit ? 'Save changes' : 'Create invitation'}
+            {isSubmitting
+              ? 'Saving…'
+              : credentialLink
+                ? 'Invitation created'
+                : isEdit
+                  ? 'Save changes'
+                  : 'Create invitation'}
           </button>
         </>
       }
     >
-      {credentialLink && <div className="alert alert-success" role="status">
-        <p>Share this one-time setup link with the employee. It expires in 7 days.</p>
-        <input className="input" readOnly value={credentialLink} aria-label="Employee setup link" />
-        <button type="button" className="btn" onClick={() => navigator.clipboard.writeText(credentialLink)}>Copy setup link</button>
-      </div>}
+      {credentialLink && (
+        <div className="alert alert-success" role="status">
+          <p>
+            Share this one-time setup link with the employee. It expires in 7
+            days.
+          </p>
+          <input
+            className="input"
+            readOnly
+            value={credentialLink}
+            aria-label="Employee setup link"
+          />
+          <button
+            type="button"
+            className="btn"
+            onClick={() => navigator.clipboard.writeText(credentialLink)}
+          >
+            Copy setup link
+          </button>
+        </div>
+      )}
       {serverError && (
         <div className="alert alert-error" role="alert">
           {serverError}
@@ -147,8 +206,17 @@ export default function EmployeeForm({ employee, departments, roles, onClose, on
         {field('name', 'Full name', register('name'), { required: true })}
 
         <div className="grid-2">
-          {isEdit && field('username', 'Username', { readOnly: true, ...register('username') })}
-          {field('email', 'Email', { type: 'email', ...register('email') }, { required: true })}
+          {isEdit &&
+            field('username', 'Username', {
+              readOnly: true,
+              ...register('username'),
+            })}
+          {field(
+            'email',
+            'Email',
+            { type: 'email', ...register('email') },
+            { required: true }
+          )}
         </div>
 
         <div className="grid-2">
@@ -156,7 +224,12 @@ export default function EmployeeForm({ employee, departments, roles, onClose, on
           {field('designation', 'Designation', register('designation'))}
         </div>
 
-        {!isEdit && <p className="hint">The employee will receive a single-use password setup link after you create the invitation.</p>}
+        {!isEdit && (
+          <p className="hint">
+            The employee will receive a single-use password setup link after you
+            create the invitation.
+          </p>
+        )}
 
         <div className="grid-2">
           <div className="field">
@@ -168,22 +241,36 @@ export default function EmployeeForm({ employee, departments, roles, onClose, on
               {...register('roleId')}
             >
               <option value="">Select a role…</option>
-              {roles.filter((r) => isEdit || r.name !== 'admin').map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
-                </option>
-              ))}
+              {roles
+                .filter((r) => isEdit || r.name !== 'admin')
+                .map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
             </select>
-            {errors.roleId && <span className="field-error">{errors.roleId.message}</span>}
+            {errors.roleId && (
+              <span className="field-error">{errors.roleId.message}</span>
+            )}
           </div>
 
           <div className="field">
             <label htmlFor="departmentId">Department</label>
-            <select id="departmentId" className="select" {...register('departmentId')}>
+            <select
+              id="departmentId"
+              className="select"
+              {...register('departmentId')}
+            >
               <option value="">— Unassigned —</option>
-              {employee?.department && !departments.some((department) => String(department.id) === String(employee.department.id)) && (
-                <option value={employee.department.id}>{employee.department.name} (historical; review assignment)</option>
-              )}
+              {employee?.department &&
+                !departments.some(
+                  (department) =>
+                    String(department.id) === String(employee.department.id)
+                ) && (
+                  <option value={employee.department.id}>
+                    {employee.department.name} (historical; review assignment)
+                  </option>
+                )}
               {departments.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.name}
@@ -194,11 +281,10 @@ export default function EmployeeForm({ employee, departments, roles, onClose, on
         </div>
 
         <div className="grid-2">
-          {field(
-            'joiningDate',
-            'Joining date',
-            { type: 'date', ...register('joiningDate') }
-          )}
+          {field('joiningDate', 'Joining date', {
+            type: 'date',
+            ...register('joiningDate'),
+          })}
           {field('employeeCode', 'Employee code', register('employeeCode'), {
             hint: isEdit ? null : 'Leave blank to generate one automatically.',
           })}
@@ -208,7 +294,14 @@ export default function EmployeeForm({ employee, departments, roles, onClose, on
           hint: 'Paste an image URL — file upload is not available yet.',
         })}
 
-        {isEdit && <div className="field"><label>Account status</label><p><strong>{employee.status}</strong></p></div>}
+        {isEdit && (
+          <div className="field">
+            <label>Account status</label>
+            <p>
+              <strong>{employee.status}</strong>
+            </p>
+          </div>
+        )}
       </form>
     </Modal>
   );

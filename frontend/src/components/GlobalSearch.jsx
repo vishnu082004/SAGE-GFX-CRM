@@ -4,7 +4,13 @@ import { Search, X } from 'lucide-react';
 
 import api, { apiErrorMessage } from '../services/api';
 import useAuth from '../hooks/useAuth';
-import { CLIENT_STATUS, PROJECT_STATUS, TASK_STATUS, CONTENT_STAGE, COMM_TYPE_PILL } from '../constants/labels';
+import {
+  CLIENT_STATUS,
+  PROJECT_STATUS,
+  TASK_STATUS,
+  CONTENT_STAGE,
+  COMM_TYPE_PILL,
+} from '../constants/labels';
 import { formatDate } from '../utils/format';
 import Pill from './Pill';
 
@@ -48,9 +54,16 @@ export default function GlobalSearch() {
     const t = setTimeout(async () => {
       try {
         const res = await api.get('/search', { params: { q: term } });
-        if (id === requestId.current) { setData(res.data.data); setError(null); setActive(0); }
+        if (id === requestId.current) {
+          setData(res.data.data);
+          setError(null);
+          setActive(0);
+        }
       } catch (err) {
-        if (id === requestId.current) { setData(null); setError(apiErrorMessage(err, 'Search failed')); }
+        if (id === requestId.current) {
+          setData(null);
+          setError(apiErrorMessage(err, 'Search failed'));
+        }
       } finally {
         if (id === requestId.current) setLoading(false);
       }
@@ -67,10 +80,15 @@ export default function GlobalSearch() {
         setOpen(true);
       }
     };
-    const onClick = (e) => { if (boxRef.current && !boxRef.current.contains(e.target)) setOpen(false); };
+    const onClick = (e) => {
+      if (boxRef.current && !boxRef.current.contains(e.target)) setOpen(false);
+    };
     document.addEventListener('keydown', onKey);
     document.addEventListener('mousedown', onClick);
-    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('mousedown', onClick); };
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', onClick);
+    };
   }, []);
 
   const sections = useMemo(() => {
@@ -79,35 +97,101 @@ export default function GlobalSearch() {
     const enc = encodeURIComponent(term);
     const out = [
       g.clients && {
-        title: 'Clients', more: `/clients?search=${enc}`, group: g.clients,
-        rows: g.clients.items.map((c) => ({ key: `c${c.id}`, to: `/clients/${c.id}`, primary: c.name, secondary: [c.clientCode, c.contactPerson].filter(Boolean).join(' · '), pill: <Pill map={CLIENT_STATUS} value={c.status} /> })),
+        title: 'Clients',
+        more: `/clients?search=${enc}`,
+        group: g.clients,
+        rows: g.clients.items.map((c) => ({
+          key: `c${c.id}`,
+          to: `/clients/${c.id}`,
+          primary: c.name,
+          secondary: [c.clientCode, c.contactPerson]
+            .filter(Boolean)
+            .join(' · '),
+          pill: <Pill map={CLIENT_STATUS} value={c.status} />,
+        })),
       },
       g.projects && {
-        title: 'Projects', more: `/projects?search=${enc}`, group: g.projects,
-        rows: g.projects.items.map((p) => ({ key: `p${p.id}`, to: `/projects/${p.id}`, primary: p.name, secondary: [p.projectCode, p.client?.name].filter(Boolean).join(' · '), pill: <Pill map={PROJECT_STATUS} value={p.status} /> })),
+        title: 'Projects',
+        more: `/projects?search=${enc}`,
+        group: g.projects,
+        rows: g.projects.items.map((p) => ({
+          key: `p${p.id}`,
+          to: `/projects/${p.id}`,
+          primary: p.name,
+          secondary: [p.projectCode, p.client?.name]
+            .filter(Boolean)
+            .join(' · '),
+          pill: <Pill map={PROJECT_STATUS} value={p.status} />,
+        })),
       },
       g.tasks && {
-        title: 'Tasks', more: `/tasks?search=${enc}`, group: g.tasks,
-        rows: g.tasks.items.map((t) => ({ key: `t${t.id}`, to: `/tasks/${t.id}`, primary: t.title, secondary: [t.taskCode, t.assignee?.name, t.dueDate && `Due ${formatDate(t.dueDate)}`].filter(Boolean).join(' · '), pill: <Pill map={TASK_STATUS} value={t.status} /> })),
+        title: 'Tasks',
+        more: `/tasks?search=${enc}`,
+        group: g.tasks,
+        rows: g.tasks.items.map((t) => ({
+          key: `t${t.id}`,
+          to: `/tasks/${t.id}`,
+          primary: t.title,
+          secondary: [
+            t.taskCode,
+            t.assignee?.name,
+            t.dueDate && `Due ${formatDate(t.dueDate)}`,
+          ]
+            .filter(Boolean)
+            .join(' · '),
+          pill: <Pill map={TASK_STATUS} value={t.status} />,
+        })),
       },
-      isAdmin && g.employees && {
-        title: 'Employees', more: `/employees?search=${enc}`, group: g.employees,
-        rows: g.employees.items.map((u) => ({ key: `u${u.id}`, to: `/employees?search=${encodeURIComponent(u.employeeCode || u.name)}`, primary: u.name, secondary: [u.employeeCode, u.designation, u.department?.name, u.status !== 'active' && 'inactive'].filter(Boolean).join(' · ') })),
-      },
+      isAdmin &&
+        g.employees && {
+          title: 'Employees',
+          more: `/employees?search=${enc}`,
+          group: g.employees,
+          rows: g.employees.items.map((u) => ({
+            key: `u${u.id}`,
+            to: `/employees?search=${encodeURIComponent(u.employeeCode || u.name)}`,
+            primary: u.name,
+            secondary: [
+              u.employeeCode,
+              u.designation,
+              u.department?.name,
+              u.status !== 'active' && 'inactive',
+            ]
+              .filter(Boolean)
+              .join(' · '),
+          })),
+        },
       g.content && {
-        title: 'Content', group: g.content,
+        title: 'Content',
+        group: g.content,
         more: `/content?search=${enc}`,
         rows: g.content.items.map((c, i) => ({
           key: `k${i}`,
           to: `/content?${new URLSearchParams({ ...(c.contentDate ? { month: c.contentDate.slice(0, 7) } : {}), search: c.topic || term })}`,
           primary: c.topic || 'Untitled',
-          secondary: [c.client?.name, c.platform, c.contentDate && formatDate(c.contentDate)].filter(Boolean).join(' · '),
+          secondary: [
+            c.client?.name,
+            c.platform,
+            c.contentDate && formatDate(c.contentDate),
+          ]
+            .filter(Boolean)
+            .join(' · '),
           pill: <Pill map={CONTENT_STAGE} value={c.status} />,
         })),
       },
       g.communications && {
-        title: 'Communications', more: `/communications?search=${enc}`, group: g.communications,
-        rows: g.communications.items.map((c) => ({ key: `m${c.id}`, to: `/communications?search=${enc}&clientId=${c.client.id}`, primary: c.message || '(notes only)', secondary: [c.client?.name, formatDate(c.commDate)].filter(Boolean).join(' · '), pill: <Pill map={COMM_TYPE_PILL} value={c.commType} /> })),
+        title: 'Communications',
+        more: `/communications?search=${enc}`,
+        group: g.communications,
+        rows: g.communications.items.map((c) => ({
+          key: `m${c.id}`,
+          to: `/communications?search=${enc}&clientId=${c.client.id}`,
+          primary: c.message || '(notes only)',
+          secondary: [c.client?.name, formatDate(c.commDate)]
+            .filter(Boolean)
+            .join(' · '),
+          pill: <Pill map={COMM_TYPE_PILL} value={c.commType} />,
+        })),
       },
     ].filter(Boolean);
     return out.filter((s) => s.rows.length);
@@ -122,11 +206,24 @@ export default function GlobalSearch() {
   }
 
   function onKeyDown(e) {
-    if (e.key === 'Escape') { setOpen(false); inputRef.current?.blur(); return; }
+    if (e.key === 'Escape') {
+      setOpen(false);
+      inputRef.current?.blur();
+      return;
+    }
     if (!flat.length) return;
-    if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => (a + 1) % flat.length); }
-    if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => (a - 1 + flat.length) % flat.length); }
-    if (e.key === 'Enter') { e.preventDefault(); go(flat[active].to); }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActive((a) => (a + 1) % flat.length);
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActive((a) => (a - 1 + flat.length) % flat.length);
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      go(flat[active].to);
+    }
   }
 
   const showPanel = open && term.length > 0;
@@ -141,7 +238,10 @@ export default function GlobalSearch() {
           className="input"
           placeholder="Search…  Ctrl+K"
           value={q}
-          onChange={(e) => { setQ(e.target.value); setOpen(true); }}
+          onChange={(e) => {
+            setQ(e.target.value);
+            setOpen(true);
+          }}
           onFocus={() => setOpen(true)}
           onKeyDown={onKeyDown}
           aria-label="Search everything"
@@ -151,26 +251,60 @@ export default function GlobalSearch() {
           maxLength={100}
         />
         {q && (
-          <button type="button" className="global-search-clear" onClick={() => { setQ(''); inputRef.current?.focus(); }} aria-label="Clear search">
+          <button
+            type="button"
+            className="global-search-clear"
+            onClick={() => {
+              setQ('');
+              inputRef.current?.focus();
+            }}
+            aria-label="Clear search"
+          >
             <X size={13} />
           </button>
         )}
       </div>
 
       {showPanel && (
-        <div className="global-search-panel" id="global-search-results" role="listbox">
-          {term.length < MIN_CHARS && <div className="global-search-note">Type at least {MIN_CHARS} characters.</div>}
-          {term.length >= MIN_CHARS && loading && !data && <div className="global-search-note">Searching…</div>}
-          {error && <div className="global-search-note" style={{ color: 'var(--color-danger)' }}>{error}</div>}
-          {term.length >= MIN_CHARS && data && !loading && sections.length === 0 && (
-            <div className="global-search-note">No results for “{term}”.</div>
+        <div
+          className="global-search-panel"
+          id="global-search-results"
+          role="listbox"
+        >
+          {term.length < MIN_CHARS && (
+            <div className="global-search-note">
+              Type at least {MIN_CHARS} characters.
+            </div>
           )}
+          {term.length >= MIN_CHARS && loading && !data && (
+            <div className="global-search-note">Searching…</div>
+          )}
+          {error && (
+            <div
+              className="global-search-note"
+              style={{ color: 'var(--color-danger)' }}
+            >
+              {error}
+            </div>
+          )}
+          {term.length >= MIN_CHARS &&
+            data &&
+            !loading &&
+            sections.length === 0 && (
+              <div className="global-search-note">No results for “{term}”.</div>
+            )}
           {sections.map((s) => (
             <div key={s.title} className="global-search-section">
               <div className="global-search-head">
                 <span>{s.title}</span>
                 {s.group.hasMore && s.more && (
-                  <button type="button" className="link" onClick={() => go(s.more)}>See all</button>
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => go(s.more)}
+                  >
+                    See all
+                  </button>
                 )}
               </div>
               {s.rows.map((r) => {
@@ -188,7 +322,11 @@ export default function GlobalSearch() {
                   >
                     <span className="global-search-text">
                       <span className="global-search-primary">{r.primary}</span>
-                      {r.secondary && <span className="global-search-secondary">{r.secondary}</span>}
+                      {r.secondary && (
+                        <span className="global-search-secondary">
+                          {r.secondary}
+                        </span>
+                      )}
                     </span>
                     {r.pill}
                   </button>

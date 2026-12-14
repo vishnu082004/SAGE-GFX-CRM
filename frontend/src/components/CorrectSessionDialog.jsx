@@ -16,13 +16,23 @@ function toLocalInput(value) {
  * Admin fix for a missed (or wrong) logout. The API records who corrected it
  * and the previous values in the session notes.
  */
-export default function CorrectSessionDialog({ session, employeeName, onClose, onSaved }) {
-  const [logoutAt, setLogoutAt] = useState(toLocalInput(session.logoutAt || session.loginAt));
+export default function CorrectSessionDialog({
+  session,
+  employeeName,
+  onClose,
+  onSaved,
+}) {
+  const [logoutAt, setLogoutAt] = useState(
+    toLocalInput(session.logoutAt || session.loginAt)
+  );
   const [notes, setNotes] = useState('');
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
 
-  const previewMinutes = Math.max(0, Math.floor((new Date(logoutAt) - new Date(session.loginAt)) / 60000));
+  const previewMinutes = Math.max(
+    0,
+    Math.floor((new Date(logoutAt) - new Date(session.loginAt)) / 60000)
+  );
 
   async function save() {
     setSaving(true);
@@ -47,21 +57,48 @@ export default function CorrectSessionDialog({ session, employeeName, onClose, o
       width={460}
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose} disabled={saving}>Cancel</button>
-          <button type="button" className="btn btn-primary" onClick={save} disabled={saving || !logoutAt}>
+          <button
+            type="button"
+            className="btn"
+            onClick={onClose}
+            disabled={saving}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={save}
+            disabled={saving || !logoutAt}
+          >
             {saving ? 'Saving…' : 'Save correction'}
           </button>
         </>
       }
     >
-      {error && <div className="alert alert-error" role="alert">{error}</div>}
+      {error && (
+        <div className="alert alert-error" role="alert">
+          {error}
+        </div>
+      )}
 
       <dl className="kv" style={{ marginBottom: 16 }}>
-        {employeeName && (<><dt>Employee</dt><dd>{employeeName}</dd></>)}
-        <dt>Login</dt><dd>{formatDateTime(session.loginAt)}</dd>
-        <dt>Recorded logout</dt><dd>{session.logoutAt ? formatDateTime(session.logoutAt) : 'None'}</dd>
+        {employeeName && (
+          <>
+            <dt>Employee</dt>
+            <dd>{employeeName}</dd>
+          </>
+        )}
+        <dt>Login</dt>
+        <dd>{formatDateTime(session.loginAt)}</dd>
+        <dt>Recorded logout</dt>
+        <dd>{session.logoutAt ? formatDateTime(session.logoutAt) : 'None'}</dd>
       </dl>
-      {session.notes && <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>{session.notes}</p>}
+      {session.notes && (
+        <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>
+          {session.notes}
+        </p>
+      )}
 
       <div className="field">
         <label htmlFor="cs-logout">Actual logout time</label>
@@ -72,7 +109,9 @@ export default function CorrectSessionDialog({ session, employeeName, onClose, o
           value={logoutAt}
           onChange={(e) => setLogoutAt(e.target.value)}
         />
-        <span className="hint">Working duration will be {formatMinutes(previewMinutes)}.</span>
+        <span className="hint">
+          Working duration will be {formatMinutes(previewMinutes)}.
+        </span>
       </div>
 
       <div className="field" style={{ marginBottom: 0 }}>

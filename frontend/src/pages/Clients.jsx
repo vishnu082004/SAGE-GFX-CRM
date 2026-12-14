@@ -22,10 +22,13 @@ export default function Clients() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const { filters, setFilter, toggleSort, data, loading, error, reload } = useListQuery(
-    clientsApi.list,
-    { search: searchParams.get('search') || '', status: '', sortBy: 'name', sortDir: 'asc' }
-  );
+  const { filters, setFilter, toggleSort, data, loading, error, reload } =
+    useListQuery(clientsApi.list, {
+      search: searchParams.get('search') || '',
+      status: '',
+      sortBy: 'name',
+      sortDir: 'asc',
+    });
 
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
@@ -52,13 +55,21 @@ export default function Clients() {
           </p>
         </div>
         {isAdmin && (
-          <button type="button" className="btn btn-primary" onClick={() => setEditing({})}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => setEditing({})}
+          >
             <Plus size={15} />
             Add Client
           </button>
         )}
       </div>
-      {error && <div className="alert alert-error" role="alert">{error}</div>}
+      {error && (
+        <div className="alert alert-error" role="alert">
+          {error}
+        </div>
+      )}
 
       <div className="toolbar">
         <SearchInput
@@ -68,7 +79,11 @@ export default function Clients() {
           width={280}
         />
         {filters.search && (
-          <button type="button" className="btn" onClick={() => setFilter({ search: '' })}>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => setFilter({ search: '' })}
+          >
             Clear filters
           </button>
         )}
@@ -78,7 +93,12 @@ export default function Clients() {
         <table className="table clients-table">
           <thead>
             <tr>
-              <SortHeader field="name" label="Client" filters={filters} onSort={toggleSort} />
+              <SortHeader
+                field="name"
+                label="Client"
+                filters={filters}
+                onSort={toggleSort}
+              />
               <th>Primary Contact</th>
               <th>Selected Services</th>
               <th>Projects</th>
@@ -88,36 +108,83 @@ export default function Clients() {
           </thead>
           <tbody>
             {loading && !data && (
-              <tr><td colSpan={6}><Loading block /></td></tr>
+              <tr>
+                <td colSpan={6}>
+                  <Loading block />
+                </td>
+              </tr>
             )}
             {!loading && clients.length === 0 && (
               <tr>
                 <td colSpan={6} className="empty">
-                  {filters.search || filters.status ? 'No clients match these filters.' : 'No clients yet.'}
+                  {filters.search || filters.status
+                    ? 'No clients match these filters.'
+                    : 'No clients yet.'}
                 </td>
               </tr>
             )}
             {clients.map((c) => (
               <tr key={c.id}>
                 <td>
-                  <Link to={`/clients/${c.id}`} className="client-name-link">{c.name}</Link>
+                  <Link to={`/clients/${c.id}`} className="client-name-link">
+                    {c.name}
+                  </Link>
                   {c.industry && <div className="muted">{c.industry}</div>}
                 </td>
                 <td>
                   <strong>{c.contactPerson || '—'}</strong>
                   {c.email && <div className="muted">{c.email}</div>}
                 </td>
-                <td><div className="client-service-tags">{c.services?.length ? c.services.map((service) => <span key={service.id}>{service.name}</span>) : <span className="muted">No services selected</span>}</div></td>
+                <td>
+                  <div className="client-service-tags">
+                    {c.services?.length ? (
+                      c.services.map((service) => (
+                        <span key={service.id}>{service.name}</span>
+                      ))
+                    ) : (
+                      <span className="muted">No services selected</span>
+                    )}
+                  </div>
+                </td>
                 <td>{c.projectCount ?? 0}</td>
-                <td><Pill map={CLIENT_STATUS} value={c.status} /></td>
-                <td><Link to={`/clients/${c.id}`} className="client-profile-link">Open 360°</Link>{isAdmin && <span className="client-admin-actions"><button type="button" className="icon-btn" onClick={() => setEditing(c)} aria-label={`Edit ${c.name}`}><Pencil size={13}/></button><button type="button" className="icon-btn" onClick={() => setDeleting(c)} aria-label={`Delete ${c.name}`}><Trash2 size={13}/></button></span>}</td>
+                <td>
+                  <Pill map={CLIENT_STATUS} value={c.status} />
+                </td>
+                <td>
+                  <Link to={`/clients/${c.id}`} className="client-profile-link">
+                    Open 360°
+                  </Link>
+                  {isAdmin && (
+                    <span className="client-admin-actions">
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        onClick={() => setEditing(c)}
+                        aria-label={`Edit ${c.name}`}
+                      >
+                        <Pencil size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        onClick={() => setDeleting(c)}
+                        aria-label={`Delete ${c.name}`}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </span>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
 
-      <Pagination pagination={data?.pagination} onChange={(page) => setFilter({ page })} />
+      <Pagination
+        pagination={data?.pagination}
+        onChange={(page) => setFilter({ page })}
+      />
 
       {editing && (
         <ClientForm
@@ -141,8 +208,9 @@ export default function Clients() {
           confirmLabel="Delete permanently"
           message={
             <>
-              Delete <strong>{deleting.name}</strong>? This cannot be undone. Clients that still have
-              projects or tasks cannot be deleted — set them to <em>Inactive</em> instead.
+              Delete <strong>{deleting.name}</strong>? This cannot be undone.
+              Clients that still have projects or tasks cannot be deleted — set
+              them to <em>Inactive</em> instead.
             </>
           }
           onConfirm={async () => {
@@ -151,7 +219,9 @@ export default function Clients() {
               setNotice(`${deleting.name} deleted.`);
               reload();
             } catch (e) {
-              throw new Error(apiErrorMessage(e, 'Could not delete the client'));
+              throw new Error(
+                apiErrorMessage(e, 'Could not delete the client')
+              );
             }
           }}
           onClose={() => setDeleting(null)}

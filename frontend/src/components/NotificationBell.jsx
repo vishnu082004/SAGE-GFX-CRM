@@ -2,7 +2,10 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Bell, BellOff, Check, CheckCheck, ChevronRight } from 'lucide-react';
 
-import notificationsApi, { NOTIFICATIONS_CHANGED, announceNotificationsChanged } from '../services/notificationsApi';
+import notificationsApi, {
+  NOTIFICATIONS_CHANGED,
+  announceNotificationsChanged,
+} from '../services/notificationsApi';
 import { NOTIFICATION_TYPE } from '../constants/labels';
 import Pill from './Pill';
 import { Loading } from './States';
@@ -37,21 +40,27 @@ export default function NotificationBell() {
   const navigate = useNavigate();
 
   const refreshCount = useCallback(() => {
-    notificationsApi.unreadCount().then(setCount).catch(() => {});
+    notificationsApi
+      .unreadCount()
+      .then(setCount)
+      .catch(() => {});
   }, []);
 
-  const loadRecent = useCallback(async (activeTab = tab) => {
-    try {
-      const params = { limit: 10 };
-      if (activeTab === 'unread') params.status = 'unread';
-      const data = await notificationsApi.list(params);
-      setItems(data.notifications);
-      setCount(data.unreadCount);
-      setError(null);
-    } catch {
-      setError('Could not load notifications');
-    }
-  }, [tab]);
+  const loadRecent = useCallback(
+    async (activeTab = tab) => {
+      try {
+        const params = { limit: 10 };
+        if (activeTab === 'unread') params.status = 'unread';
+        const data = await notificationsApi.list(params);
+        setItems(data.notifications);
+        setCount(data.unreadCount);
+        setError(null);
+      } catch {
+        setError('Could not load notifications');
+      }
+    },
+    [tab]
+  );
 
   useEffect(() => {
     refreshCount();
@@ -70,7 +79,8 @@ export default function NotificationBell() {
     if (!open) return undefined;
     loadRecent(tab);
     const onDocClick = (e) => {
-      if (panelRef.current && !panelRef.current.contains(e.target)) setOpen(false);
+      if (panelRef.current && !panelRef.current.contains(e.target))
+        setOpen(false);
     };
     const onKey = (e) => e.key === 'Escape' && setOpen(false);
     document.addEventListener('mousedown', onDocClick);
@@ -98,9 +108,15 @@ export default function NotificationBell() {
     try {
       const result = await notificationsApi.markRead(n.id);
       setCount(result.unreadCount);
-      setItems((prev) => (prev
-        ? (tab === 'unread' ? prev.filter((item) => item.id !== n.id) : prev.map((item) => (item.id === n.id ? { ...item, isRead: true } : item)))
-        : prev));
+      setItems((prev) =>
+        prev
+          ? tab === 'unread'
+            ? prev.filter((item) => item.id !== n.id)
+            : prev.map((item) =>
+                item.id === n.id ? { ...item, isRead: true } : item
+              )
+          : prev
+      );
       announceNotificationsChanged();
     } catch {
       // Keep UI state intact if network request fails.
@@ -134,7 +150,9 @@ export default function NotificationBell() {
         aria-haspopup="dialog"
       >
         <Bell size={18} />
-        {count > 0 && <span className="bell-badge">{count > 99 ? '99+' : count}</span>}
+        {count > 0 && (
+          <span className="bell-badge">{count > 99 ? '99+' : count}</span>
+        )}
       </button>
 
       {open && (
@@ -142,16 +160,28 @@ export default function NotificationBell() {
           <div className="bell-head">
             <div className="bell-head-title">
               <strong>Notifications</strong>
-              {count > 0 && <span className="bell-head-count">{count} unread</span>}
+              {count > 0 && (
+                <span className="bell-head-count">{count} unread</span>
+              )}
             </div>
             {count > 0 && (
-              <button type="button" className="btn btn-sm bell-mark-all" onClick={markAll} disabled={markingAll}>
-                <CheckCheck size={13} /> {markingAll ? 'Updating…' : 'Mark all read'}
+              <button
+                type="button"
+                className="btn btn-sm bell-mark-all"
+                onClick={markAll}
+                disabled={markingAll}
+              >
+                <CheckCheck size={13} />{' '}
+                {markingAll ? 'Updating…' : 'Mark all read'}
               </button>
             )}
           </div>
 
-          <div className="bell-tabs" role="tablist" aria-label="Filter notifications">
+          <div
+            className="bell-tabs"
+            role="tablist"
+            aria-label="Filter notifications"
+          >
             <button
               type="button"
               role="tab"
@@ -174,35 +204,68 @@ export default function NotificationBell() {
 
           {error && (
             <div className="bell-state-box">
-              <p className="muted" style={{ margin: 0 }}>{error}</p>
-              <button type="button" className="btn btn-sm" onClick={() => loadRecent(tab)}>Retry</button>
+              <p className="muted" style={{ margin: 0 }}>
+                {error}
+              </p>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => loadRecent(tab)}
+              >
+                Retry
+              </button>
             </div>
           )}
 
-          {!error && items === null && <div className="bell-state-box"><Loading /></div>}
+          {!error && items === null && (
+            <div className="bell-state-box">
+              <Loading />
+            </div>
+          )}
 
           {!error && items && items.length === 0 && (
             <div className="bell-empty">
               <BellOff size={20} aria-hidden="true" />
-              <strong>{tab === 'unread' ? 'No unread notifications' : 'You’re all caught up'}</strong>
-              <span>{tab === 'unread' ? 'Switch to All to see past updates.' : 'New assignments and approvals will appear here.'}</span>
+              <strong>
+                {tab === 'unread'
+                  ? 'No unread notifications'
+                  : 'You’re all caught up'}
+              </strong>
+              <span>
+                {tab === 'unread'
+                  ? 'Switch to All to see past updates.'
+                  : 'New assignments and approvals will appear here.'}
+              </span>
             </div>
           )}
 
           {!error && items && items.length > 0 && (
             <ul className="bell-list">
               {items.map((n) => (
-                <li key={n.id} className={`bell-item${n.isRead ? '' : ' unread'}`}>
-                  <button type="button" className="bell-item-main" onClick={() => openItem(n)}>
+                <li
+                  key={n.id}
+                  className={`bell-item${n.isRead ? '' : ' unread'}`}
+                >
+                  <button
+                    type="button"
+                    className="bell-item-main"
+                    onClick={() => openItem(n)}
+                  >
                     <span className="bell-item-top">
                       <span className="bell-item-meta">
-                        {!n.isRead && <span className="unread-dot" aria-label="Unread" />}
+                        {!n.isRead && (
+                          <span className="unread-dot" aria-label="Unread" />
+                        )}
                         <Pill map={NOTIFICATION_TYPE} value={n.type} />
                       </span>
-                      <span className="bell-item-time">{timeAgo(n.createdAt)}</span>
+                      <span className="bell-item-time">
+                        {timeAgo(n.createdAt)}
+                      </span>
                     </span>
                     <span className="bell-item-title">{n.title}</span>
-                    {n.message && <span className="bell-item-message">{n.message}</span>}
+                    {n.message && (
+                      <span className="bell-item-message">{n.message}</span>
+                    )}
                   </button>
                   {!n.isRead && (
                     <button
@@ -222,8 +285,13 @@ export default function NotificationBell() {
           )}
 
           <div className="bell-foot">
-            <Link to="/notifications" onClick={() => setOpen(false)} className="bell-foot-link">
-              View all notifications <ChevronRight size={14} aria-hidden="true" />
+            <Link
+              to="/notifications"
+              onClick={() => setOpen(false)}
+              className="bell-foot-link"
+            >
+              View all notifications{' '}
+              <ChevronRight size={14} aria-hidden="true" />
             </Link>
           </div>
         </div>

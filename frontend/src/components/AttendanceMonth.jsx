@@ -3,7 +3,13 @@ import { ChevronDown, ChevronRight } from 'lucide-react';
 
 import { apiErrorMessage } from '../services/api';
 import { ATTENDANCE_STATUS, SESSION_STATUS } from '../constants/labels';
-import { currentMonth, formatDate, formatMinutes, formatMonth, formatTime } from '../utils/format';
+import {
+  currentMonth,
+  formatDate,
+  formatMinutes,
+  formatMonth,
+  formatTime,
+} from '../utils/format';
 import Pill from './Pill';
 import Stat from './Stat';
 import CorrectSessionDialog from './CorrectSessionDialog';
@@ -14,7 +20,11 @@ import { Loading } from './States';
  * into login/logout sessions. Shared by "My attendance" and the admin's
  * employee history page; `canCorrect` enables the missed-logout fix.
  */
-export default function AttendanceMonth({ fetchMonth, canCorrect = false, onLoaded }) {
+export default function AttendanceMonth({
+  fetchMonth,
+  canCorrect = false,
+  onLoaded,
+}) {
   const [month, setMonth] = useState(currentMonth());
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -56,7 +66,9 @@ export default function AttendanceMonth({ fetchMonth, canCorrect = false, onLoad
   return (
     <div>
       <div className="toolbar" style={{ alignItems: 'center' }}>
-        <label htmlFor="att-month" style={{ fontSize: 13, fontWeight: 600 }}>Month</label>
+        <label htmlFor="att-month" style={{ fontSize: 13, fontWeight: 600 }}>
+          Month
+        </label>
         <input
           id="att-month"
           type="month"
@@ -69,15 +81,30 @@ export default function AttendanceMonth({ fetchMonth, canCorrect = false, onLoad
         {loading && <Loading />}
       </div>
 
-      {error && <div className="alert alert-error" role="alert">{error}</div>}
+      {error && (
+        <div className="alert alert-error" role="alert">
+          {error}
+        </div>
+      )}
 
       {s && (
         <div className="stats">
           <Stat value={s.presentDays} label="Days present" />
-          <Stat value={s.absentDays} label="Days absent" warn={s.absentDays > 0} />
+          <Stat
+            value={s.absentDays}
+            label="Days absent"
+            warn={s.absentDays > 0}
+          />
           <Stat value={formatMinutes(s.totalMinutes)} label="Total worked" />
-          <Stat value={formatMinutes(s.averageMinutesPerDay)} label="Average per day" />
-          <Stat value={s.missedLogouts} label="Missed logouts" warn={s.missedLogouts > 0} />
+          <Stat
+            value={formatMinutes(s.averageMinutesPerDay)}
+            label="Average per day"
+          />
+          <Stat
+            value={s.missedLogouts}
+            label="Missed logouts"
+            warn={s.missedLogouts > 0}
+          />
         </div>
       )}
 
@@ -97,7 +124,11 @@ export default function AttendanceMonth({ fetchMonth, canCorrect = false, onLoad
             </thead>
             <tbody>
               {days.length === 0 && (
-                <tr><td colSpan={7} className="empty">No attendance for {formatMonth(month)}.</td></tr>
+                <tr>
+                  <td colSpan={7} className="empty">
+                    No attendance for {formatMonth(month)}.
+                  </td>
+                </tr>
               )}
               {days.map((d) => {
                 const open = expanded.has(d.date);
@@ -107,21 +138,41 @@ export default function AttendanceMonth({ fetchMonth, canCorrect = false, onLoad
                     <tr
                       onClick={hasSessions ? () => toggle(d.date) : undefined}
                       style={hasSessions ? { cursor: 'pointer' } : undefined}
-                      className={d.status === 'missed_logout' ? 'row-warning' : ''}
+                      className={
+                        d.status === 'missed_logout' ? 'row-warning' : ''
+                      }
                     >
                       <td>
-                        {hasSessions && (open ? <ChevronDown size={14} /> : <ChevronRight size={14} />)}
+                        {hasSessions &&
+                          (open ? (
+                            <ChevronDown size={14} />
+                          ) : (
+                            <ChevronRight size={14} />
+                          ))}
                       </td>
                       <td style={{ whiteSpace: 'nowrap' }}>
                         {formatDate(d.date)}
                         <div className="muted" style={{ fontSize: 12 }}>
-                          {new Date(`${d.date}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short' })}
+                          {new Date(`${d.date}T00:00:00`).toLocaleDateString(
+                            undefined,
+                            { weekday: 'short' }
+                          )}
                         </div>
                       </td>
-                      <td><Pill map={ATTENDANCE_STATUS} value={d.status} /></td>
+                      <td>
+                        <Pill map={ATTENDANCE_STATUS} value={d.status} />
+                      </td>
                       <td>{formatTime(d.firstLoginAt)}</td>
-                      <td>{d.status === 'active' ? <span className="muted">In session</span> : formatTime(d.lastLogoutAt)}</td>
-                      <td>{d.sessionCount ? formatMinutes(d.workedMinutes) : '—'}</td>
+                      <td>
+                        {d.status === 'active' ? (
+                          <span className="muted">In session</span>
+                        ) : (
+                          formatTime(d.lastLogoutAt)
+                        )}
+                      </td>
+                      <td>
+                        {d.sessionCount ? formatMinutes(d.workedMinutes) : '—'}
+                      </td>
                       <td>{d.sessionCount || '—'}</td>
                     </tr>
                     {open && (
@@ -146,7 +197,8 @@ export default function AttendanceMonth({ fetchMonth, canCorrect = false, onLoad
 
       {days.some((d) => d.sessionCount > 1) && (
         <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>
-          Worked time counts overlapping sessions (for example, logged in on two devices) only once.
+          Worked time counts overlapping sessions (for example, logged in on two
+          devices) only once.
         </p>
       )}
 
@@ -169,13 +221,30 @@ function SessionList({ sessions, canCorrect, onCorrect }) {
   return (
     <ul className="list-plain" style={{ fontSize: 13 }}>
       {sessions.map((s) => (
-        <li key={s.id} style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+        <li
+          key={s.id}
+          style={{
+            display: 'flex',
+            gap: 12,
+            alignItems: 'center',
+            flexWrap: 'wrap',
+          }}
+        >
           <span style={{ minWidth: 150 }}>
-            {formatTime(s.loginAt)} → {s.logoutAt ? formatTime(s.logoutAt) : 'still logged in'}
+            {formatTime(s.loginAt)} →{' '}
+            {s.logoutAt ? formatTime(s.logoutAt) : 'still logged in'}
           </span>
-          <span style={{ minWidth: 60 }}>{s.durationMinutes !== null ? formatMinutes(s.durationMinutes) : '—'}</span>
+          <span style={{ minWidth: 60 }}>
+            {s.durationMinutes !== null
+              ? formatMinutes(s.durationMinutes)
+              : '—'}
+          </span>
           <Pill map={SESSION_STATUS} value={s.sessionStatus} />
-          {s.notes && <span className="muted" style={{ flexBasis: '100%', fontSize: 12 }}>{s.notes}</span>}
+          {s.notes && (
+            <span className="muted" style={{ flexBasis: '100%', fontSize: 12 }}>
+              {s.notes}
+            </span>
+          )}
           {canCorrect && s.sessionStatus !== 'open' && (
             <button
               type="button"

@@ -7,7 +7,15 @@ import { X } from 'lucide-react';
  * modals hold half-typed forms, and a stray click losing the work is worse
  * than an extra click on Cancel. Focus returns to what opened it on close.
  */
-export default function Modal({ title, onClose, children, footer, width, className = '', backdropClassName = '' }) {
+export default function Modal({
+  title,
+  onClose,
+  children,
+  footer,
+  width,
+  className = '',
+  backdropClassName = '',
+}) {
   const panelRef = useRef(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -17,8 +25,11 @@ export default function Modal({ title, onClose, children, footer, width, classNa
     function onKeyDown(e) {
       if (e.key === 'Escape') {
         // Only the top-most modal reacts when dialogs are stacked.
-        const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
-        if (dialogs[dialogs.length - 1] === panelRef.current) onCloseRef.current();
+        const dialogs = document.querySelectorAll(
+          '[role="dialog"][aria-modal="true"]'
+        );
+        if (dialogs[dialogs.length - 1] === panelRef.current)
+          onCloseRef.current();
       }
     }
     document.addEventListener('keydown', onKeyDown);
@@ -28,7 +39,9 @@ export default function Modal({ title, onClose, children, footer, width, classNa
     // First form field if there is one, otherwise the first action.
     const panel = panelRef.current;
     const target =
-      panel?.querySelector('.modal-body input:not([type="hidden"]):not(:disabled), .modal-body select:not(:disabled), .modal-body textarea:not(:disabled)') ||
+      panel?.querySelector(
+        '.modal-body input:not([type="hidden"]):not(:disabled), .modal-body select:not(:disabled), .modal-body textarea:not(:disabled)'
+      ) ||
       panel?.querySelector('.modal-foot button:not(:disabled)') ||
       panel?.querySelector('button');
     target?.focus();
@@ -36,12 +49,20 @@ export default function Modal({ title, onClose, children, footer, width, classNa
     return () => {
       document.removeEventListener('keydown', onKeyDown);
       document.body.style.overflow = previousOverflow;
-      if (opener && typeof opener.focus === 'function' && document.contains(opener)) opener.focus();
+      if (
+        opener &&
+        typeof opener.focus === 'function' &&
+        document.contains(opener)
+      )
+        opener.focus();
     };
   }, []);
 
   return (
-    <div className={`modal-backdrop${backdropClassName ? ` ${backdropClassName}` : ''}`} role="presentation">
+    <div
+      className={`modal-backdrop${backdropClassName ? ` ${backdropClassName}` : ''}`}
+      role="presentation"
+    >
       <div
         className={`modal${className ? ` ${className}` : ''}`}
         role="dialog"
@@ -52,7 +73,12 @@ export default function Modal({ title, onClose, children, footer, width, classNa
       >
         <div className="modal-head">
           <h2>{title}</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={onClose}
+            aria-label="Close"
+          >
             <X size={18} />
           </button>
         </div>

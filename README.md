@@ -8,16 +8,17 @@ The Django API (`http://127.0.0.1:8000`) is the active backend for the CRM front
 
 ## Project structure
 
+The frontend and active backend use separate, established layers. See the
+[project structure guide](docs/project-structure.md) for the directory tree
+and conventions for adding features and tests.
+
 ```text
-frontend/                 React + Vite application
-backend/                  Active Django + DRF backend
-  config/                 Settings, ASGI, WSGI, root URLs
-  apps/                   15 CRM feature apps
-    common/               25 managed models, 12 migrations, health, middleware, seed command
-google-apps-script/       Optional Content Calendar & Department Workspace Apps Script
-legacy_backup/backend/    Original Express + Prisma backend and test archive
-docs/                     Architecture, API mapping, audits, and migration history (docs/migration/)
-scripts/                  Local development launcher (dev-crm.mjs)
+frontend/                 React + Vite app (pages, components, services, hooks)
+backend/                  Active Django + DRF API (config + domain apps)
+google-apps-script/       Optional Content Calendar & workspace integration
+legacy_backup/backend/    Preserved Express + Prisma implementation
+docs/                     Project, API, operations, and migration documentation
+scripts/                  Local development launcher
 ```
 
 ## Run the CRM

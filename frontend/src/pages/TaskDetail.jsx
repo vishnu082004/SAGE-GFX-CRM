@@ -74,14 +74,22 @@ export default function TaskDetail() {
 
   const canAssign = data?.permissions?.canAssign;
   useEffect(() => {
-    if (canAssign) usersApi.options().then(setUsers).catch(() => {});
+    if (canAssign)
+      usersApi
+        .options()
+        .then(setUsers)
+        .catch(() => {});
   }, [canAssign]);
 
   if (error && !data) {
     return (
       <div>
-        <div className="breadcrumb"><Link to="/tasks">← Tasks</Link></div>
-        <div className="alert alert-error" role="alert">{error}</div>
+        <div className="breadcrumb">
+          <Link to="/tasks">← Tasks</Link>
+        </div>
+        <div className="alert alert-error" role="alert">
+          {error}
+        </div>
       </div>
     );
   }
@@ -120,7 +128,10 @@ export default function TaskDetail() {
           : `Unassign ${task.assignee.name} from "${task.title}"?`,
       });
     } else {
-      run(() => tasksApi.assign(task.id, next), `Assigned to ${nextUser?.name}.`);
+      run(
+        () => tasksApi.assign(task.id, next),
+        `Assigned to ${nextUser?.name}.`
+      );
     }
   }
 
@@ -128,37 +139,65 @@ export default function TaskDetail() {
     <div>
       <div className="breadcrumb">
         <Link to="/tasks">Tasks</Link>
-        {task.project && <> / <Link to={`/projects/${task.project.id}`}>{task.project.name}</Link></>}
+        {task.project && (
+          <>
+            {' '}
+            /{' '}
+            <Link to={`/projects/${task.project.id}`}>{task.project.name}</Link>
+          </>
+        )}
       </div>
 
       <div className="page-head">
         <div>
-          <h1 style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <h1
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              flexWrap: 'wrap',
+            }}
+          >
             {task.title}
             <Pill map={TASK_STATUS} value={task.status} />
             <Pill map={PRIORITY} value={task.priority} />
           </h1>
           <p className="muted" style={{ margin: '4px 0 0', fontSize: 14 }}>
             {task.taskCode}
-            {task.createdBy ? ` · Created by ${task.createdBy.name}` : ''} · {formatDateTime(task.createdAt)}
+            {task.createdBy
+              ? ` · Created by ${task.createdBy.name}`
+              : ''} · {formatDateTime(task.createdAt)}
           </p>
         </div>
         {(can.canEdit || can.canDelete) && (
           <div style={{ display: 'flex', gap: 8 }}>
             {can.canEdit && (
-              <button type="button" className="btn" onClick={() => setEditing(true)}>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setEditing(true)}
+              >
                 <Pencil size={14} /> Edit
               </button>
             )}
             {can.canDelete && (
-              <button type="button" className="btn" onClick={() => setConfirm({ type: 'delete' })} aria-label="Delete task">
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setConfirm({ type: 'delete' })}
+                aria-label="Delete task"
+              >
                 <Trash2 size={14} />
               </button>
             )}
           </div>
         )}
       </div>
-      {error && <div className="alert alert-error" role="alert">{error}</div>}
+      {error && (
+        <div className="alert alert-error" role="alert">
+          {error}
+        </div>
+      )}
 
       <Card title="Update">
         <div className="inline-controls">
@@ -170,11 +209,37 @@ export default function TaskDetail() {
                 className="select"
                 value={task.status}
                 disabled={busy}
-                onChange={(e) => run(() => tasksApi.setStatus(task.id, e.target.value), `Status changed to ${TASK_STATUS[e.target.value].label}.`)}
+                onChange={(e) =>
+                  run(
+                    () => tasksApi.setStatus(task.id, e.target.value),
+                    `Status changed to ${TASK_STATUS[e.target.value].label}.`
+                  )
+                }
               >
-                {optionsOf(TASK_STATUS).filter((o) => can.allowedStatuses?.includes(o.value) || o.value === task.status).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                {optionsOf(TASK_STATUS)
+                  .filter(
+                    (o) =>
+                      can.allowedStatuses?.includes(o.value) ||
+                      o.value === task.status
+                  )
+                  .map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
               </select>
-            ) : <div className="input" style={{ display: 'flex', alignItems: 'center', background: 'transparent' }}><Pill map={TASK_STATUS} value={task.status} /></div>}
+            ) : (
+              <div
+                className="input"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  background: 'transparent',
+                }}
+              >
+                <Pill map={TASK_STATUS} value={task.status} />
+              </div>
+            )}
           </div>
 
           <div className="field">
@@ -185,10 +250,17 @@ export default function TaskDetail() {
               value={task.priority}
               disabled={!can.canChangePriority || busy}
               onChange={(e) =>
-                run(() => tasksApi.setPriority(task.id, e.target.value), `Priority changed to ${PRIORITY[e.target.value].label}.`)
+                run(
+                  () => tasksApi.setPriority(task.id, e.target.value),
+                  `Priority changed to ${PRIORITY[e.target.value].label}.`
+                )
               }
             >
-              {optionsOf(PRIORITY).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              {optionsOf(PRIORITY).map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -203,13 +275,22 @@ export default function TaskDetail() {
                 onChange={(e) => onAssigneeChange(e.target.value)}
               >
                 <option value="">— Unassigned —</option>
-                {task.assignee && !users.some((u) => u.id === task.assignee.id) && (
-                  <option value={task.assignee.id}>{task.assignee.name}</option>
-                )}
-                {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                {task.assignee &&
+                  !users.some((u) => u.id === task.assignee.id) && (
+                    <option value={task.assignee.id}>
+                      {task.assignee.name}
+                    </option>
+                  )}
+                {users.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name}
+                  </option>
+                ))}
               </select>
             ) : (
-              <div className="input" style={{ background: 'transparent' }}>{task.assignee?.name || 'Unassigned'}</div>
+              <div className="input" style={{ background: 'transparent' }}>
+                {task.assignee?.name || 'Unassigned'}
+              </div>
             )}
           </div>
         </div>
@@ -218,8 +299,8 @@ export default function TaskDetail() {
             {can.canEdit
               ? 'Status is read-only for Admins. The assigned employee updates it during execution.'
               : task.status === 'cancelled' && task.assignee
-              ? 'This task was cancelled. Only an admin can reopen it.'
-              : 'Only the assigned employee can update task status. You can still comment below.'}
+                ? 'This task was cancelled. Only an admin can reopen it.'
+                : 'Only the assigned employee can update task status. You can still comment below.'}
           </p>
         )}
       </Card>
@@ -227,7 +308,11 @@ export default function TaskDetail() {
       <div className="detail-grid" style={{ marginTop: 16 }}>
         <div className="stack">
           <Card title="Description">
-            <p className="pre-wrap" style={{ margin: 0 }}>{task.description || <span className="muted">No description.</span>}</p>
+            <p className="pre-wrap" style={{ margin: 0 }}>
+              {task.description || (
+                <span className="muted">No description.</span>
+              )}
+            </p>
           </Card>
 
           <Card
@@ -239,7 +324,12 @@ export default function TaskDetail() {
                   type="button"
                   className="btn btn-sm btn-primary"
                   disabled={busy}
-                  onClick={() => run(() => tasksApi.update(task.id, { notes: notesDraft }), 'Notes saved.')}
+                  onClick={() =>
+                    run(
+                      () => tasksApi.update(task.id, { notes: notesDraft }),
+                      'Notes saved.'
+                    )
+                  }
                 >
                   Save notes
                 </button>
@@ -255,18 +345,27 @@ export default function TaskDetail() {
                 aria-label="Task notes"
               />
             ) : (
-              <p className="pre-wrap" style={{ margin: 0 }}>{task.notes || <span className="muted">No notes.</span>}</p>
+              <p className="pre-wrap" style={{ margin: 0 }}>
+                {task.notes || <span className="muted">No notes.</span>}
+              </p>
             )}
           </Card>
 
           <Card title={`Comments (${comments.length})`}>
             {comments.length === 0 ? (
-              <p className="muted" style={{ marginTop: 0 }}>No comments yet.</p>
+              <p className="muted" style={{ marginTop: 0 }}>
+                No comments yet.
+              </p>
             ) : (
               <ul className="list-plain timeline" style={{ marginBottom: 14 }}>
                 {comments.map((c) => (
                   <li key={c.id}>
-                    <span className="meta"><strong style={{ color: 'var(--color-text)' }}>{c.user?.name || 'Former user'}</strong> · {formatDateTime(c.createdAt)}</span>
+                    <span className="meta">
+                      <strong style={{ color: 'var(--color-text)' }}>
+                        {c.user?.name || 'Former user'}
+                      </strong>{' '}
+                      · {formatDateTime(c.createdAt)}
+                    </span>
                     <span className="pre-wrap">{c.comment}</span>
                   </li>
                 ))}
@@ -291,8 +390,18 @@ export default function TaskDetail() {
                   placeholder="Write a comment…"
                   aria-label="New comment"
                 />
-                <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
-                  <button type="submit" className="btn btn-primary btn-sm" disabled={busy || !comment.trim()}>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'flex-end',
+                    marginTop: 8,
+                  }}
+                >
+                  <button
+                    type="submit"
+                    className="btn btn-primary btn-sm"
+                    disabled={busy || !comment.trim()}
+                  >
                     <Send size={13} /> Comment
                   </button>
                 </div>
@@ -305,24 +414,57 @@ export default function TaskDetail() {
           <Card title="Details">
             <dl className="kv">
               <dt>Client</dt>
-              <dd>{task.client ? <Link to={`/clients/${task.client.id}`} className="link">{task.client.name}</Link> : '—'}</dd>
+              <dd>
+                {task.client ? (
+                  <Link to={`/clients/${task.client.id}`} className="link">
+                    {task.client.name}
+                  </Link>
+                ) : (
+                  '—'
+                )}
+              </dd>
               <dt>Project</dt>
-              <dd>{task.project ? <Link to={`/projects/${task.project.id}`} className="link">{task.project.name}</Link> : '—'}</dd>
-              <dt>Department</dt><dd>{task.department?.name || '—'}</dd>
-              <dt>Start</dt><dd>{formatDate(task.startDate)}</dd>
+              <dd>
+                {task.project ? (
+                  <Link to={`/projects/${task.project.id}`} className="link">
+                    {task.project.name}
+                  </Link>
+                ) : (
+                  '—'
+                )}
+              </dd>
+              <dt>Department</dt>
+              <dd>{task.department?.name || '—'}</dd>
+              <dt>Start</dt>
+              <dd>{formatDate(task.startDate)}</dd>
               <dt>Deadline</dt>
               <dd className={task.isOverdue ? 'overdue-text' : ''}>
-                {formatDate(task.dueDate)}{task.dueTime ? ` at ${toTimeInput(task.dueTime)}` : ''}
+                {formatDate(task.dueDate)}
+                {task.dueTime ? ` at ${toTimeInput(task.dueTime)}` : ''}
                 {task.isOverdue && <div style={{ fontSize: 12 }}>Overdue</div>}
               </dd>
-              {task.completedAt && (<><dt>Completed</dt><dd>{formatDateTime(task.completedAt)}</dd></>)}
+              {task.completedAt && (
+                <>
+                  <dt>Completed</dt>
+                  <dd>{formatDateTime(task.completedAt)}</dd>
+                </>
+              )}
               {task.parentTask && (
                 <>
                   <dt>Parent task</dt>
-                  <dd><Link to={`/tasks/${task.parentTask.id}`} className="link">{task.parentTask.title}</Link></dd>
+                  <dd>
+                    <Link to={`/tasks/${task.parentTask.id}`} className="link">
+                      {task.parentTask.title}
+                    </Link>
+                  </dd>
                 </>
               )}
-              {task.content && (<><dt>Content</dt><dd>{task.content.contentTopic || 'Linked content item'}</dd></>)}
+              {task.content && (
+                <>
+                  <dt>Content</dt>
+                  <dd>{task.content.contentTopic || 'Linked content item'}</dd>
+                </>
+              )}
             </dl>
             {task.subtasks?.length > 0 && (
               <>
@@ -330,7 +472,13 @@ export default function TaskDetail() {
                 <ul className="list-plain">
                   {task.subtasks.map((s) => (
                     <li key={s.id}>
-                      <Link to={`/tasks/${s.id}`} className="link" style={{ fontWeight: 400 }}>{s.title}</Link>{' '}
+                      <Link
+                        to={`/tasks/${s.id}`}
+                        className="link"
+                        style={{ fontWeight: 400 }}
+                      >
+                        {s.title}
+                      </Link>{' '}
                       <Pill map={TASK_STATUS} value={s.status} />
                     </li>
                   ))}
@@ -341,7 +489,9 @@ export default function TaskDetail() {
 
           <Card title="History">
             {history.length === 0 ? (
-              <p className="muted" style={{ margin: 0 }}>No changes recorded.</p>
+              <p className="muted" style={{ margin: 0 }}>
+                No changes recorded.
+              </p>
             ) : (
               <ul className="list-plain timeline">
                 {history.map((h) => (
@@ -352,11 +502,17 @@ export default function TaskDetail() {
                       <span>{FIELD_LABELS[h.fieldName]} updated</span>
                     ) : (
                       <span>
-                        <strong>{FIELD_LABELS[h.fieldName] || h.fieldName}</strong>:{' '}
-                        {historyValue(h.fieldName, h.oldValue)} → {historyValue(h.fieldName, h.newValue)}
+                        <strong>
+                          {FIELD_LABELS[h.fieldName] || h.fieldName}
+                        </strong>
+                        : {historyValue(h.fieldName, h.oldValue)} →{' '}
+                        {historyValue(h.fieldName, h.newValue)}
                       </span>
                     )}
-                    <span className="meta">{h.changedBy?.name || 'System'} · {formatDateTime(h.changedAt)}</span>
+                    <span className="meta">
+                      {h.changedBy?.name || 'System'} ·{' '}
+                      {formatDateTime(h.changedAt)}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -385,10 +541,14 @@ export default function TaskDetail() {
           onConfirm={async () => {
             try {
               await tasksApi.assign(task.id, confirm.assigneeId);
-              setNotice(confirm.assigneeId ? 'Task reassigned.' : 'Task unassigned.');
+              setNotice(
+                confirm.assigneeId ? 'Task reassigned.' : 'Task unassigned.'
+              );
               await load();
             } catch (e) {
-              throw new Error(apiErrorMessage(e, 'Could not change the assignee'));
+              throw new Error(
+                apiErrorMessage(e, 'Could not change the assignee')
+              );
             }
           }}
           onClose={() => setConfirm(null)}
@@ -404,7 +564,10 @@ export default function TaskDetail() {
           onConfirm={async () => {
             try {
               await tasksApi.remove(task.id);
-              navigate(task.project ? `/projects/${task.project.id}` : '/tasks', { replace: true });
+              navigate(
+                task.project ? `/projects/${task.project.id}` : '/tasks',
+                { replace: true }
+              );
             } catch (e) {
               throw new Error(apiErrorMessage(e, 'Could not delete the task'));
             }

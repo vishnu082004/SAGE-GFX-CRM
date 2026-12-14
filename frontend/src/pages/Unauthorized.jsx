@@ -12,9 +12,14 @@ export default function Unauthorized() {
         tone="danger"
         title="Access denied"
         titleAs="h1"
-        actions={<Link to="/" className="btn btn-primary">Back to dashboard</Link>}
+        actions={
+          <Link to="/" className="btn btn-primary">
+            Back to dashboard
+          </Link>
+        }
       >
-        Your account does not have permission to view this page. If you believe this is a mistake, contact your administrator.
+        Your account does not have permission to view this page. If you believe
+        this is a mistake, contact your administrator.
       </StateMessage>
     </div>
   );

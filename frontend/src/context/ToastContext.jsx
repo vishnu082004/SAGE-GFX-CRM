@@ -1,4 +1,11 @@
-import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
 
 const ToastContext = createContext(null);
@@ -21,31 +28,63 @@ export function ToastProvider({ children }) {
     setToasts((list) => list.filter((t) => t.id !== id));
   }, []);
 
-  const show = useCallback((type, message) => {
-    if (!message) return;
-    const id = nextId.current++;
-    setToasts((list) => [...list.filter((t) => t.message !== message), { id, type, message }].slice(-MAX_VISIBLE));
-    timers.current.set(id, setTimeout(() => dismiss(id), DURATION[type] || 4000));
-  }, [dismiss]);
+  const show = useCallback(
+    (type, message) => {
+      if (!message) return;
+      const id = nextId.current++;
+      setToasts((list) =>
+        [
+          ...list.filter((t) => t.message !== message),
+          { id, type, message },
+        ].slice(-MAX_VISIBLE)
+      );
+      timers.current.set(
+        id,
+        setTimeout(() => dismiss(id), DURATION[type] || 4000)
+      );
+    },
+    [dismiss]
+  );
 
-  const api = useMemo(() => ({
-    success: (m) => show('success', m),
-    error: (m) => show('error', m),
-    info: (m) => show('info', m),
-    dismiss,
-  }), [show, dismiss]);
+  const api = useMemo(
+    () => ({
+      success: (m) => show('success', m),
+      error: (m) => show('error', m),
+      info: (m) => show('info', m),
+      dismiss,
+    }),
+    [show, dismiss]
+  );
 
   return (
     <ToastContext.Provider value={api}>
       {children}
-      <div className="toast-region" aria-live="polite" aria-relevant="additions">
+      <div
+        className="toast-region"
+        aria-live="polite"
+        aria-relevant="additions"
+      >
         {toasts.map((t) => {
-          const Icon = t.type === 'success' ? CheckCircle2 : t.type === 'error' ? AlertCircle : Info;
+          const Icon =
+            t.type === 'success'
+              ? CheckCircle2
+              : t.type === 'error'
+                ? AlertCircle
+                : Info;
           return (
-            <div key={t.id} className={`toast toast-${t.type}`} role={t.type === 'error' ? 'alert' : 'status'}>
+            <div
+              key={t.id}
+              className={`toast toast-${t.type}`}
+              role={t.type === 'error' ? 'alert' : 'status'}
+            >
               <Icon size={18} className="toast-icon" aria-hidden="true" />
               <div className="toast-body">{t.message}</div>
-              <button type="button" className="icon-btn" onClick={() => dismiss(t.id)} aria-label="Dismiss notification">
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => dismiss(t.id)}
+                aria-label="Dismiss notification"
+              >
                 <X size={15} />
               </button>
             </div>
@@ -68,7 +107,10 @@ export function useToast() {
  */
 export function useNotice() {
   const toast = useToast();
-  return useCallback((message) => {
-    if (message) toast.success(message);
-  }, [toast]);
+  return useCallback(
+    (message) => {
+      if (message) toast.success(message);
+    },
+    [toast]
+  );
 }

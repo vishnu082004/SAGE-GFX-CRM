@@ -25,7 +25,7 @@ graph TD
 - **Routing/layout:** `ProtectedRoute`, `RoleRoute`, `AppLayout`, content-calendar department guard.
 - **Navigation/global UI:** sidebar links in `AppLayout`, `GlobalSearch`, `NotificationBell`, `ThemeToggle`.
 - **Forms:** `EmployeeForm`, `ClientForm`, `ProjectForm`, `TaskForm`, `CommunicationForm`, `ContentForm`.
-- **Dialogs/detail:** `Modal`, `ConfirmDialog`, `CorrectSessionDialog`, `ContentDetailModal`; detail routes/components include ClientDetail, ProjectDetail, TaskDetail, EmployeeAttendance.
+- **Dialogs/detail:** `Modal`, `ConfirmDialog`, `CorrectSessionDialog`; detail routes include ClientDetail, ProjectDetail, TaskDetail, and EmployeeAttendance. Content details are rendered by the master calendar page.
 - **Tables/feedback:** `Pagination`, `SortHeader`, `SearchInput`, `StatusBadge`, `Pill`, `ProgressBar`, `Stat`, `Card`, `States`.
 - **Charts:** Recharts-based report/dashboard chart implementations in their page/component modules, with theme defaults in `components/charts/chartTheme.js`.
 - **Feature groupings:** `components/content/*`, `components/communications/*`, `components/dashboard/*`.
@@ -35,12 +35,12 @@ graph TD
 | Feature/page | Page-specific component tree (representative) |
 |---|---|
 | Login/onboarding | Login, EmployeeRegister, CredentialSetup; AuthContext and form/brand components |
-| Home/dashboard | Home selects/hosts role dashboard; AdminDashboard, EmployeeDashboard, ContentManagementOverview, shared Stats/charts |
+| Home/dashboard | Home selects/hosts role dashboard; AdminDashboard, ManagerDashboard, SmmDashboard, EditorDashboard, EmployeeDashboard, and shared chart components |
 | Tasks | Tasks + TaskForm + list controls; TaskDetail + comments/history/actions |
 | Projects | Projects + ProjectForm; ProjectDetail + milestones/team/related tasks |
 | Leads | Leads page, inline lead form and proposal history/form |
 | Clients | Clients + ClientForm; ClientDetail and overview sections |
-| Content | ContentCalendar + ContentCalendarSubnav; MasterContentCalendar + ContentViews/ContentForm/ContentDetailModal; DepartmentWorkspaces; ClientApprovalCenter |
+| Content | ContentCalendar + ContentCalendarSubnav; MasterContentCalendar + ContentForm; DepartmentWorkspaces; ClientApprovalCenter |
 | Communications | Communications + CommunicationViews + CommunicationForm |
 | Employees | Employees + EmployeeForm; EmployeeAttendance |
 | Attendance | MyAttendance + AttendanceMonth; Attendance + CorrectSessionDialog; EmployeeAttendance |

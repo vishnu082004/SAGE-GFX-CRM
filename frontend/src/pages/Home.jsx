@@ -16,7 +16,9 @@ export default function Home() {
   const { user, hasRole } = useAuth();
   if (hasRole('admin')) return <AdminDashboard />;
   if (hasRole('department_manager')) return <ManagerDashboard />;
-  if (canonicalDepartmentName(user?.department?.name) === 'SMM') return <SmmDashboard />;
-  if (hasRole('employee') && isVideoEditorDepartment(user?.department?.name)) return <EditorDashboard />;
+  if (canonicalDepartmentName(user?.department?.name) === 'SMM')
+    return <SmmDashboard />;
+  if (hasRole('employee') && isVideoEditorDepartment(user?.department?.name))
+    return <EditorDashboard />;
   return <EmployeeDashboard />;
 }

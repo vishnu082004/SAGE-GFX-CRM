@@ -1,7 +1,20 @@
-import React, { createContext, useCallback, useEffect, useMemo, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import authApi from '../services/authApi';
 import healthApi from '../services/healthApi';
-import { setToken, getToken, getRefreshToken, getTokenExpiry, setUnauthorizedHandler, SESSION_REFRESHED } from '../services/api';
+import {
+  setToken,
+  getToken,
+  getRefreshToken,
+  getTokenExpiry,
+  setUnauthorizedHandler,
+  SESSION_REFRESHED,
+} from '../services/api';
 
 export const AuthContext = createContext(null);
 
@@ -43,23 +56,36 @@ export function AuthProvider({ children }) {
       for (let attempt = 0; attempt < 30 && !cancelled; attempt += 1) {
         try {
           const health = await healthApi.check();
-          if (health.service === 'django' && health.success && health.data?.api === 'ok' && health.data?.database === 'connected') {
+          if (
+            health.service === 'django' &&
+            health.success &&
+            health.data?.api === 'ok' &&
+            health.data?.database === 'connected'
+          ) {
             ready = true;
             break;
           }
-          lastError = health.message || 'Django is running but its database is not ready.';
+          lastError =
+            health.message ||
+            'Django is running but its database is not ready.';
         } catch (error) {
-          lastError = error.response?.data?.message || 'Waiting for the Django API to start.';
+          lastError =
+            error.response?.data?.message ||
+            'Waiting for the Django API to start.';
         }
 
         if (!cancelled) setApiStatus('starting');
-        if (attempt < 29) await new Promise((resolve) => window.setTimeout(resolve, 1000));
+        if (attempt < 29)
+          await new Promise((resolve) => window.setTimeout(resolve, 1000));
       }
 
       if (cancelled) return;
       if (!ready) {
         setApiStatus('unavailable');
-        setApiError(lastError || 'Django and its database did not become ready. Check the backend startup terminal and backend/.env.');
+        setApiError(
+          lastError ||
+            'Django and its database did not become ready. Check the backend startup terminal and backend/.env.'
+        );
         setInitialising(false);
         return;
       }
@@ -110,16 +136,22 @@ export function AuthProvider({ children }) {
     if (!user) return undefined;
     const expiresAt = getTokenExpiry();
     if (!expiresAt) return undefined;
-    const timeout = window.setTimeout(async () => {
-      const refreshToken = getRefreshToken();
-      if (!refreshToken) { clearSession(); return; }
-      try {
-        const refreshed = await authApi.refresh(refreshToken);
-        setToken(refreshed.token, refreshed.refreshToken);
-      } catch {
-        clearSession();
-      }
-    }, Math.min(Math.max(0, expiresAt - Date.now() - 60_000), 2147483647));
+    const timeout = window.setTimeout(
+      async () => {
+        const refreshToken = getRefreshToken();
+        if (!refreshToken) {
+          clearSession();
+          return;
+        }
+        try {
+          const refreshed = await authApi.refresh(refreshToken);
+          setToken(refreshed.token, refreshed.refreshToken);
+        } catch {
+          clearSession();
+        }
+      },
+      Math.min(Math.max(0, expiresAt - Date.now() - 60_000), 2147483647)
+    );
     const onSessionRefreshed = () => setTokenVersion((version) => version + 1);
     window.addEventListener(SESSION_REFRESHED, onSessionRefreshed);
     return () => {
@@ -128,12 +160,15 @@ export function AuthProvider({ children }) {
     };
   }, [user, clearSession, tokenVersion]);
 
-  const login = useCallback(async (identifier, password, accountType = 'employee') => {
-    const result = await authApi.login(identifier, password, accountType);
-    setToken(result.token, result.refreshToken);
-    setUser(result.user);
-    return result.user;
-  }, []);
+  const login = useCallback(
+    async (identifier, password, accountType = 'employee') => {
+      const result = await authApi.login(identifier, password, accountType);
+      setToken(result.token, result.refreshToken);
+      setUser(result.user);
+      return result.user;
+    },
+    []
+  );
 
   const logout = useCallback(async () => {
     try {

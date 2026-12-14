@@ -36,17 +36,31 @@ import EmployeeAttendance from './pages/EmployeeAttendance.jsx';
 import CredentialSetup from './pages/CredentialSetup.jsx';
 import Leads from './pages/Leads.jsx';
 import useAuth from './hooks/useAuth.js';
-import { CONTENT_WORKSPACE_DEPARTMENTS, canonicalDepartmentName } from './constants/contentDepartments.js';
+import {
+  CONTENT_WORKSPACE_DEPARTMENTS,
+  canonicalDepartmentName,
+} from './constants/contentDepartments.js';
 
 function DepartmentContentCalendar() {
   const { user, hasRole } = useAuth();
-  if (!hasRole('admin') && !CONTENT_WORKSPACE_DEPARTMENTS.includes(canonicalDepartmentName(user?.department?.name))) return <Unauthorized />;
+  if (
+    !hasRole('admin') &&
+    !CONTENT_WORKSPACE_DEPARTMENTS.includes(
+      canonicalDepartmentName(user?.department?.name)
+    )
+  )
+    return <Unauthorized />;
   return <ContentCalendar />;
 }
 
 function ContentAccessGuard({ children }) {
   const { user, hasRole } = useAuth();
-  if (!hasRole('admin') && !CONTENT_WORKSPACE_DEPARTMENTS.includes(canonicalDepartmentName(user?.department?.name))) {
+  if (
+    !hasRole('admin') &&
+    !CONTENT_WORKSPACE_DEPARTMENTS.includes(
+      canonicalDepartmentName(user?.department?.name)
+    )
+  ) {
     return <Unauthorized />;
   }
   return children;
@@ -54,13 +68,21 @@ function ContentAccessGuard({ children }) {
 
 function SmmAccessGuard({ children }) {
   const { user, hasRole } = useAuth();
-  if (!hasRole('admin') && canonicalDepartmentName(user?.department?.name) !== 'SMM') return <Unauthorized />;
+  if (
+    !hasRole('admin') &&
+    canonicalDepartmentName(user?.department?.name) !== 'SMM'
+  )
+    return <Unauthorized />;
   return children;
 }
 
 function TaskCreateAccessGuard({ children }) {
   const { user, hasRole } = useAuth();
-  if (!hasRole('admin') && !hasRole('department_manager') && canonicalDepartmentName(user?.department?.name) !== 'SMM') {
+  if (
+    !hasRole('admin') &&
+    !hasRole('department_manager') &&
+    canonicalDepartmentName(user?.department?.name) !== 'SMM'
+  ) {
     return <Unauthorized />;
   }
   return children;
@@ -92,18 +114,81 @@ export default function App() {
           <Route path="/projects" element={<Projects />} />
           <Route path="/projects/:id" element={<ProjectDetail />} />
           <Route path="/tasks" element={<Tasks />} />
-          <Route path="/tasks/editor/create" element={<TaskCreateAccessGuard><CreateTaskPage mode="editor" /></TaskCreateAccessGuard>} />
-          <Route path="/tasks/smm/create" element={<TaskCreateAccessGuard><CreateTaskPage mode="smm" /></TaskCreateAccessGuard>} />
-          <Route path="/tasks/daily-smm" element={<SmmAccessGuard><DailySmmTasks /></SmmAccessGuard>} />
-          <Route path="/tasks/daily-smm/:clientId" element={<SmmAccessGuard><DailySmmTasks /></SmmAccessGuard>} />
-          <Route path="/smm-dashboard" element={<SmmAccessGuard><SmmDashboard /></SmmAccessGuard>} />
+          <Route
+            path="/tasks/editor/create"
+            element={
+              <TaskCreateAccessGuard>
+                <CreateTaskPage mode="editor" />
+              </TaskCreateAccessGuard>
+            }
+          />
+          <Route
+            path="/tasks/smm/create"
+            element={
+              <TaskCreateAccessGuard>
+                <CreateTaskPage mode="smm" />
+              </TaskCreateAccessGuard>
+            }
+          />
+          <Route
+            path="/tasks/daily-smm"
+            element={
+              <SmmAccessGuard>
+                <DailySmmTasks />
+              </SmmAccessGuard>
+            }
+          />
+          <Route
+            path="/tasks/daily-smm/:clientId"
+            element={
+              <SmmAccessGuard>
+                <DailySmmTasks />
+              </SmmAccessGuard>
+            }
+          />
+          <Route
+            path="/smm-dashboard"
+            element={
+              <SmmAccessGuard>
+                <SmmDashboard />
+              </SmmAccessGuard>
+            }
+          />
           <Route path="/tasks/:id" element={<TaskDetail />} />
           {/* No /content/:id route: the sheet ID is a grid value, never a browser route. */}
           <Route path="/content" element={<DepartmentContentCalendar />} />
-          <Route path="/content/sheets" element={<ContentAccessGuard><ProductionTrackerSheet /></ContentAccessGuard>} />
-          <Route path="/content/approvals" element={<ContentAccessGuard><ClientApprovalCenter /></ContentAccessGuard>} />
-          <Route path="/content/workspaces" element={<ContentAccessGuard><DepartmentWorkspaces /></ContentAccessGuard>} />
-          <Route path="/content/master" element={<ContentAccessGuard><MasterContentCalendar /></ContentAccessGuard>} />
+          <Route
+            path="/content/sheets"
+            element={
+              <ContentAccessGuard>
+                <ProductionTrackerSheet />
+              </ContentAccessGuard>
+            }
+          />
+          <Route
+            path="/content/approvals"
+            element={
+              <ContentAccessGuard>
+                <ClientApprovalCenter />
+              </ContentAccessGuard>
+            }
+          />
+          <Route
+            path="/content/workspaces"
+            element={
+              <ContentAccessGuard>
+                <DepartmentWorkspaces />
+              </ContentAccessGuard>
+            }
+          />
+          <Route
+            path="/content/master"
+            element={
+              <ContentAccessGuard>
+                <MasterContentCalendar />
+              </ContentAccessGuard>
+            }
+          />
           <Route path="/notifications" element={<Notifications />} />
           <Route path="/communications" element={<Communications />} />
 
@@ -111,7 +196,9 @@ export default function App() {
             <Route path="/my-performance" element={<MyPerformance />} />
           </Route>
 
-          <Route element={<RoleRoute allow={['admin', 'department_manager']} />}>
+          <Route
+            element={<RoleRoute allow={['admin', 'department_manager']} />}
+          >
             <Route path="/employees" element={<Employees />} />
           </Route>
           <Route element={<RoleRoute allow={['admin']} />}>
@@ -121,7 +208,10 @@ export default function App() {
             <Route path="/reports" element={<Reports />} />
             <Route path="/performance" element={<Performance />} />
             <Route path="/leads" element={<Leads />} />
-            <Route path="/attendance/employees/:id" element={<EmployeeAttendance />} />
+            <Route
+              path="/attendance/employees/:id"
+              element={<EmployeeAttendance />}
+            />
           </Route>
         </Route>
       </Route>

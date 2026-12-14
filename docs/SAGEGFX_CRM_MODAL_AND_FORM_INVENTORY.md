@@ -16,7 +16,7 @@ Inventory is based on form/dialog components and their page call sites. Several 
 | Lead form | name (required), company, contact, email, phone, source, stage, estimated value, follow-up, department, owner, notes | lead create/update API | `pages/Leads.jsx` |
 | Proposal form | title (required), amount, status, delivery channel, notes | proposal create API; does not send | `pages/Leads.jsx` |
 | Correct attendance session | correction date/time/reason fields | PATCH attendance session API | `components/CorrectSessionDialog.jsx` |
-| Content detail | record details/actions and approval/revision controls as applicable | related content/approval/revision API | `components/content/ContentDetailModal.jsx` |
+| Content detail | record details/actions and approval/revision controls as applicable | related content/approval/revision API | `pages/MasterContentCalendar.jsx` |
 | Confirm dialog | confirmation message and cancel/confirm | caller-provided destructive/action callback | `components/ConfirmDialog.jsx` |
 
 ## Validation notes

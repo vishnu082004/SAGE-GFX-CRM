@@ -49,7 +49,9 @@ export default function SmmDashboard() {
     try {
       const [dashboard, projectResult] = await Promise.all([
         dashboardApi.smm(),
-        projectsApi.list({ limit: 5, sortBy: 'updatedAt', sortDir: 'desc' }).catch(() => null),
+        projectsApi
+          .list({ limit: 5, sortBy: 'updatedAt', sortDir: 'desc' })
+          .catch(() => null),
       ]);
       setData(dashboard);
       setProjects(projectResult?.projects || []);
@@ -69,21 +71,33 @@ export default function SmmDashboard() {
 
   const dateKey = data?.today || localToday();
   const dateLabel = dateKey
-    ? new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${dateKey}T12:00:00`))
+    ? new Intl.DateTimeFormat('en', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      }).format(new Date(`${dateKey}T12:00:00`))
     : '';
   const counts = data?.counts || {};
-  const checklist = data?.dailyChecklist || { activeClients: 0, completedClients: 0, completedActivities: 0, totalActivities: 0 };
+  const checklist = data?.dailyChecklist || {
+    activeClients: 0,
+    completedClients: 0,
+    completedActivities: 0,
+    totalActivities: 0,
+  };
   const checklistProgress = checklist.totalActivities
-    ? Math.round((checklist.completedActivities / checklist.totalActivities) * 100)
+    ? Math.round(
+        (checklist.completedActivities / checklist.totalActivities) * 100
+      )
     : 0;
-  const complete = counts.todayTotal > 0 && counts.scheduledToday === counts.todayTotal;
-  const noticeText = data?.publishingNotification?.message || (
-    counts.todayTotal === 0
+  const complete =
+    counts.todayTotal > 0 && counts.scheduledToday === counts.todayTotal;
+  const noticeText =
+    data?.publishingNotification?.message ||
+    (counts.todayTotal === 0
       ? 'No posts are scheduled for today.'
       : complete
         ? `All ${counts.scheduledToday} posts for today are scheduled and queued across channels.`
-        : `${counts.scheduledToday} of ${counts.todayTotal} posts for today are scheduled and queued across channels.`
-  );
+        : `${counts.scheduledToday} of ${counts.todayTotal} posts for today are scheduled and queued across channels.`);
 
   const summary = [
     ['pendingApproval', 'Pending approval', ShieldAlert],
@@ -94,19 +108,49 @@ export default function SmmDashboard() {
   ];
 
   const filters = [
-    { label: 'Due today', count: counts.dueToday, to: `/tasks?mine=true&due=today`, icon: Clock3 },
-    { label: 'High priority', count: counts.highPriority, to: '/tasks?mine=true&priority=high', icon: ShieldAlert },
-    { label: 'Upcoming · next 7 days', count: counts.upcoming, to: `/tasks?mine=true&dueFrom=${addDays(dateKey, 1)}&dueTo=${addDays(dateKey, 7)}`, icon: CalendarClock },
-    { label: 'Pending approval', count: counts.pendingApproval, to: '/content/approvals', icon: CheckCircle2 },
-    { label: 'Recently published · last 7 days', count: counts.recentlyPublished, to: `/content/master?status=published`, icon: CheckCircle2 },
+    {
+      label: 'Due today',
+      count: counts.dueToday,
+      to: `/tasks?mine=true&due=today`,
+      icon: Clock3,
+    },
+    {
+      label: 'High priority',
+      count: counts.highPriority,
+      to: '/tasks?mine=true&priority=high',
+      icon: ShieldAlert,
+    },
+    {
+      label: 'Upcoming · next 7 days',
+      count: counts.upcoming,
+      to: `/tasks?mine=true&dueFrom=${addDays(dateKey, 1)}&dueTo=${addDays(dateKey, 7)}`,
+      icon: CalendarClock,
+    },
+    {
+      label: 'Pending approval',
+      count: counts.pendingApproval,
+      to: '/content/approvals',
+      icon: CheckCircle2,
+    },
+    {
+      label: 'Recently published · last 7 days',
+      count: counts.recentlyPublished,
+      to: `/content/master?status=published`,
+      icon: CheckCircle2,
+    },
   ];
 
   return (
     <main className="page smm-dashboard" aria-busy={loading}>
       <header className="smm-heading">
         <div>
-          <h1>{data?.greeting || 'Good morning'}, {formatName(user?.name)}</h1>
-          <p>{dateLabel ? `${dateLabel} · ` : ''}Here is your social media queue and daily client checklist.</p>
+          <h1>
+            {data?.greeting || 'Good morning'}, {formatName(user?.name)}
+          </h1>
+          <p>
+            {dateLabel ? `${dateLabel} · ` : ''}Here is your social media queue
+            and daily client checklist.
+          </p>
         </div>
         <div className="smm-heading-actions">
           <Link to="/tasks/editor/create" className="btn btn-sm">
@@ -115,15 +159,29 @@ export default function SmmDashboard() {
           <Link to="/tasks/daily-smm" className="btn btn-primary btn-sm">
             <ClipboardCheck size={14} /> Daily SMM Checklist
           </Link>
-          <button type="button" className="btn btn-sm" onClick={load} disabled={loading} aria-label="Refresh dashboard">
-            <RefreshCw size={14} className={loading ? 'smm-spinning' : ''} /> Refresh
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={load}
+            disabled={loading}
+            aria-label="Refresh dashboard"
+          >
+            <RefreshCw size={14} className={loading ? 'smm-spinning' : ''} />{' '}
+            Refresh
           </button>
         </div>
       </header>
 
-      {error ? <div className="alert alert-error" role="alert">{error}</div> : (
+      {error ? (
+        <div className="alert alert-error" role="alert">
+          {error}
+        </div>
+      ) : (
         <>
-          <div className={`smm-notice ${complete ? 'success' : counts.todayTotal ? 'info' : 'warning'}`} role="status">
+          <div
+            className={`smm-notice ${complete ? 'success' : counts.todayTotal ? 'info' : 'warning'}`}
+            role="status"
+          >
             {complete ? <CheckCircle2 size={15} /> : <Clock3 size={15} />}
             <span>{noticeText}</span>
           </div>
@@ -155,15 +213,20 @@ export default function SmmDashboard() {
                 <strong>Today&apos;s Client Daily SMM Checklists</strong>
               </div>
               <p>
-                {checklist.completedClients} of {checklist.activeClients} active clients completed today
+                {checklist.completedClients} of {checklist.activeClients} active
+                clients completed today
                 {' · '}
-                {checklist.completedActivities} / {checklist.totalActivities} checklist activities done ({checklistProgress}%)
+                {checklist.completedActivities} / {checklist.totalActivities}{' '}
+                checklist activities done ({checklistProgress}%)
               </p>
               <div className="daily-smm-progress-track">
                 <span style={{ width: `${checklistProgress}%` }} />
               </div>
             </div>
-            <Link to={`/tasks/daily-smm?date=${dateKey}`} className="btn btn-sm">
+            <Link
+              to={`/tasks/daily-smm?date=${dateKey}`}
+              className="btn btn-sm"
+            >
               Open Daily Checklists <ArrowRight size={14} />
             </Link>
           </section>
@@ -176,34 +239,57 @@ export default function SmmDashboard() {
             {data?.tasks?.length > 0 ? (
               <div className="smm-work-list">
                 {data.tasks.map((task) => (
-                  <Link to={`/tasks/${task.id}`} className="smm-work-row" key={task.id}>
+                  <Link
+                    to={`/tasks/${task.id}`}
+                    className="smm-work-row"
+                    key={task.id}
+                  >
                     <span>
                       <strong>{task.title}</strong>
                       <small>
                         {task.clientName ? `${task.clientName} · ` : ''}
-                        {task.dueDate ? `Due ${task.dueDate}` : 'No due date'} · {String(task.status || '').replaceAll('_', ' ')}
+                        {task.dueDate
+                          ? `Due ${task.dueDate}`
+                          : 'No due date'} ·{' '}
+                        {String(task.status || '').replaceAll('_', ' ')}
                       </small>
                     </span>
-                    <span className={`smm-priority ${task.priority}`}>{task.priority}</span>
+                    <span className={`smm-priority ${task.priority}`}>
+                      {task.priority}
+                    </span>
                   </Link>
                 ))}
               </div>
             ) : (
-              <div className="smm-empty-box">No open SMM tasks assigned right now.</div>
+              <div className="smm-empty-box">
+                No open SMM tasks assigned right now.
+              </div>
             )}
           </section>
 
           <section className="smm-work-section">
             <div className="smm-section-heading">
-              <h2>Video Editing Handoffs ({counts.activeEditorTasks ?? 0}{counts.pendingEditorReview ? ` · ${counts.pendingEditorReview} ready for review` : ''})</h2>
+              <h2>
+                Video Editing Handoffs ({counts.activeEditorTasks ?? 0}
+                {counts.pendingEditorReview
+                  ? ` · ${counts.pendingEditorReview} ready for review`
+                  : ''}
+                )
+              </h2>
               <Link to="/tasks">Manage editor tasks</Link>
             </div>
             {data?.editorTasks?.length > 0 ? (
               <div className="smm-work-list">
                 {data.editorTasks.map((task) => (
-                  <Link to={`/tasks/${task.id}`} className="smm-work-row" key={task.id}>
+                  <Link
+                    to={`/tasks/${task.id}`}
+                    className="smm-work-row"
+                    key={task.id}
+                  >
                     <span>
-                      <strong><Scissors size={13} /> {task.title}</strong>
+                      <strong>
+                        <Scissors size={13} /> {task.title}
+                      </strong>
                       <small>
                         {task.assignee?.name || 'Unassigned'}
                         {task.client?.name ? ` · ${task.client.name}` : ''}
@@ -211,15 +297,22 @@ export default function SmmDashboard() {
                         {` · ${String(task.status || '').replaceAll('_', ' ')}`}
                       </small>
                     </span>
-                    <span className={`smm-priority ${task.status === 'pending_approval' ? 'urgent' : task.priority}`}>
-                      {task.status === 'pending_approval' ? 'review now' : task.priority}
+                    <span
+                      className={`smm-priority ${task.status === 'pending_approval' ? 'urgent' : task.priority}`}
+                    >
+                      {task.status === 'pending_approval'
+                        ? 'review now'
+                        : task.priority}
                     </span>
                   </Link>
                 ))}
               </div>
             ) : (
               <div className="smm-empty-box">
-                No active Video Editing handoffs yet. <Link to="/tasks/editor/create" className="link">Assign an editor task →</Link>
+                No active Video Editing handoffs yet.{' '}
+                <Link to="/tasks/editor/create" className="link">
+                  Assign an editor task →
+                </Link>
               </div>
             )}
           </section>
@@ -232,10 +325,19 @@ export default function SmmDashboard() {
               </div>
               <div className="smm-work-list">
                 {projects.map((project) => (
-                  <Link to={`/projects/${project.id}`} className="smm-work-row" key={project.id}>
+                  <Link
+                    to={`/projects/${project.id}`}
+                    className="smm-work-row"
+                    key={project.id}
+                  >
                     <span>
-                      <strong><FolderKanban size={14} /> {project.name}</strong>
-                      <small>{project.client?.name || 'Project'} · {String(project.status || '').replaceAll('_', ' ')}</small>
+                      <strong>
+                        <FolderKanban size={14} /> {project.name}
+                      </strong>
+                      <small>
+                        {project.client?.name || 'Project'} ·{' '}
+                        {String(project.status || '').replaceAll('_', ' ')}
+                      </small>
                     </span>
                   </Link>
                 ))}

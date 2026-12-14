@@ -1,17 +1,27 @@
-export const DEPARTMENTS = ['SEO', 'SMM', 'Web Development', 'Videography', 'Video Editing'];
+export const DEPARTMENTS = [
+  'SEO',
+  'SMM',
+  'Web Development',
+  'Videography',
+  'Video Editing',
+];
 export const CONTENT_DEPARTMENTS = DEPARTMENTS;
 export const CONTENT_WORKSPACE_DEPARTMENTS = DEPARTMENTS;
 export const CONTENT_CALENDAR_DEPARTMENTS = CONTENT_WORKSPACE_DEPARTMENTS;
 
 export function canonicalDepartmentName(department) {
-  const value = String(department || '').trim().toLowerCase();
+  const value = String(department || '')
+    .trim()
+    .toLowerCase();
   // Historical department labels are intentionally not aliased into active
   // departments. Administrators must classify old assignments explicitly.
   return DEPARTMENTS.find((name) => name.toLowerCase() === value) || null;
 }
 
 export function isVideoEditorDepartment(department) {
-  const value = String(department || '').trim().toLowerCase();
+  const value = String(department || '')
+    .trim()
+    .toLowerCase();
   return value === 'video editing' || value === 'video & reel editing';
 }
 

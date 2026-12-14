@@ -18,7 +18,9 @@ export default function ThemeToggle({ className = 'theme-toggle' }) {
           type="button"
           aria-pressed={preference === value}
           onClick={() => setPreference(value)}
-          title={value === 'system' ? 'Follow system setting' : `${label} theme`}
+          title={
+            value === 'system' ? 'Follow system setting' : `${label} theme`
+          }
         >
           <Icon size={13} aria-hidden="true" />
           {label}

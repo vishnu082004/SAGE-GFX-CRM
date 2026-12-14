@@ -11,21 +11,33 @@ const SLOW = { timeout: 60000 };
  */
 const contentApi = {
   /** `refresh: true` reads the sheet now instead of the server's short-lived cache. */
-  list: (params) => api.get('/content', { params, ...SLOW }).then((r) => r.data.data),
+  list: (params) =>
+    api.get('/content', { params, ...SLOW }).then((r) => r.data.data),
   options: () => api.get('/content/options').then((r) => r.data.data),
-  syncStatus: () => api.get('/content/sync-status', SLOW).then((r) => r.data.data),
+  syncStatus: () =>
+    api.get('/content/sync-status', SLOW).then((r) => r.data.data),
   /** { item, history, revisions, permissions } */
   detail: (id) => api.get(`/content/${id}`, SLOW).then((r) => r.data.data),
-  create: (payload, requestId) => api.post('/content', { ...payload, requestId }, SLOW).then((r) => r.data.data.item),
-  update: (id, payload) => api.put(`/content/${id}`, payload, SLOW).then((r) => r.data.data.item),
+  create: (payload, requestId) =>
+    api
+      .post('/content', { ...payload, requestId }, SLOW)
+      .then((r) => r.data.data.item),
+  update: (id, payload) =>
+    api.put(`/content/${id}`, payload, SLOW).then((r) => r.data.data.item),
   remove: (id) => api.delete(`/content/${id}`, SLOW).then((r) => r.data.data),
   /** Production deadline the server would calculate (final − 2 days, with the off-day rules). */
   productionDeadline: (finalDeadline) =>
-    api.get('/content/production-deadline', { params: { finalDeadline } }).then((r) => r.data.data),
+    api
+      .get('/content/production-deadline', { params: { finalDeadline } })
+      .then((r) => r.data.data),
   action: (id, action, payload = {}) =>
-    api.post(`/content/${id}/actions/${action}`, payload, SLOW).then((r) => r.data.data),
+    api
+      .post(`/content/${id}/actions/${action}`, payload, SLOW)
+      .then((r) => r.data.data),
   editorSubmit: (id, payload = {}) =>
-    api.post(`/content/${id}/actions/editor-submit`, payload, SLOW).then((r) => r.data.data.item),
+    api
+      .post(`/content/${id}/actions/editor-submit`, payload, SLOW)
+      .then((r) => r.data.data.item),
 };
 
 export default contentApi;

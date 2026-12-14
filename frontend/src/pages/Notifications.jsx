@@ -2,7 +2,10 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCheck, Mail, MailOpen } from 'lucide-react';
 
-import notificationsApi, { NOTIFICATIONS_CHANGED, announceNotificationsChanged } from '../services/notificationsApi';
+import notificationsApi, {
+  NOTIFICATIONS_CHANGED,
+  announceNotificationsChanged,
+} from '../services/notificationsApi';
 import { apiErrorMessage } from '../services/api';
 import { NOTIFICATION_TYPE, optionsOf } from '../constants/labels';
 import { formatDateTime, safeAppPath } from '../utils/format';
@@ -36,12 +39,15 @@ export default function Notifications() {
     return () => window.removeEventListener(NOTIFICATIONS_CHANGED, load);
   }, [load]);
 
-  const set = (patch) => setFilters((f) => ({ ...f, ...patch, page: patch.page ?? 1 }));
+  const set = (patch) =>
+    setFilters((f) => ({ ...f, ...patch, page: patch.page ?? 1 }));
 
   async function toggle(n) {
     setBusyId(n.id);
     try {
-      await (n.isRead ? notificationsApi.markUnread(n.id) : notificationsApi.markRead(n.id));
+      await (n.isRead
+        ? notificationsApi.markUnread(n.id)
+        : notificationsApi.markRead(n.id));
       announceNotificationsChanged();
     } catch (err) {
       setError(apiErrorMessage(err, 'Could not update the notification'));
@@ -77,49 +83,93 @@ export default function Notifications() {
         )}
       </div>
 
-      {error && <div className="alert alert-error" role="alert">{error}</div>}
+      {error && (
+        <div className="alert alert-error" role="alert">
+          {error}
+        </div>
+      )}
 
       <div className="toolbar" style={{ alignItems: 'center' }}>
         <div className="segmented" role="group" aria-label="Show">
           {['all', 'unread', 'read'].map((s) => (
-            <button key={s} type="button" className={filters.status === s ? 'active' : ''} aria-pressed={filters.status === s} onClick={() => set({ status: s })}>
+            <button
+              key={s}
+              type="button"
+              className={filters.status === s ? 'active' : ''}
+              aria-pressed={filters.status === s}
+              onClick={() => set({ status: s })}
+            >
               {s[0].toUpperCase() + s.slice(1)}
             </button>
           ))}
         </div>
-        <select className="select" value={filters.type} onChange={(e) => set({ type: e.target.value })} aria-label="Filter by type">
+        <select
+          className="select"
+          value={filters.type}
+          onChange={(e) => set({ type: e.target.value })}
+          aria-label="Filter by type"
+        >
           <option value="">All types</option>
-          {optionsOf(NOTIFICATION_TYPE).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          {optionsOf(NOTIFICATION_TYPE).map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
         </select>
       </div>
 
       <div className="card">
         {data && items.length === 0 && (
           <p className="empty" style={{ margin: 0 }}>
-            {filters.status === 'unread' ? 'No unread notifications.' : 'No notifications.'}
+            {filters.status === 'unread'
+              ? 'No unread notifications.'
+              : 'No notifications.'}
           </p>
         )}
         <ul className="notif-list">
           {items.map((n) => (
             <li key={n.id} className={n.isRead ? '' : 'unread'}>
               <div className="notif-main">
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    gap: 8,
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                  }}
+                >
                   <Pill map={NOTIFICATION_TYPE} value={n.type} />
-                  {!n.isRead && <span className="unread-dot" aria-label="Unread" />}
-                  <span className="muted" style={{ fontSize: 12 }}>{formatDateTime(n.createdAt)}</span>
+                  {!n.isRead && (
+                    <span className="unread-dot" aria-label="Unread" />
+                  )}
+                  <span className="muted" style={{ fontSize: 12 }}>
+                    {formatDateTime(n.createdAt)}
+                  </span>
                 </div>
                 <div className="notif-title">
                   {safeAppPath(n.link) ? (
                     <Link
                       to={safeAppPath(n.link)}
                       className="link"
-                      onClick={() => !n.isRead && notificationsApi.markRead(n.id).then(announceNotificationsChanged).catch(() => {})}
+                      onClick={() =>
+                        !n.isRead &&
+                        notificationsApi
+                          .markRead(n.id)
+                          .then(announceNotificationsChanged)
+                          .catch(() => {})
+                      }
                     >
                       {n.title}
                     </Link>
-                  ) : n.title}
+                  ) : (
+                    n.title
+                  )}
                 </div>
-                {n.message && <div className="muted" style={{ fontSize: 13 }}>{n.message}</div>}
+                {n.message && (
+                  <div className="muted" style={{ fontSize: 13 }}>
+                    {n.message}
+                  </div>
+                )}
               </div>
               <button
                 type="button"
@@ -136,7 +186,10 @@ export default function Notifications() {
         </ul>
       </div>
 
-      <Pagination pagination={data?.pagination} onChange={(page) => set({ page })} />
+      <Pagination
+        pagination={data?.pagination}
+        onChange={(page) => set({ page })}
+      />
     </div>
   );
 }

@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 
 /** Live result of a CSS media query. */
 export default function useMediaQuery(query) {
-  const get = () => typeof window !== 'undefined' && !!window.matchMedia?.(query).matches;
+  const get = () =>
+    typeof window !== 'undefined' && !!window.matchMedia?.(query).matches;
   const [matches, setMatches] = useState(get);
 
   useEffect(() => {

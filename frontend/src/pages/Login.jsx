@@ -35,7 +35,14 @@ const ACCOUNT_PORTALS = [
 ];
 
 export default function Login() {
-  const { login, isAuthenticated, initialising, apiStatus, apiError, retryApi } = useAuth();
+  const {
+    login,
+    isAuthenticated,
+    initialising,
+    apiStatus,
+    apiError,
+    retryApi,
+  } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [formError, setFormError] = useState(null);
@@ -55,7 +62,9 @@ export default function Login() {
     defaultValues: { identifier: '', password: '' },
   });
 
-  const cooldownSeconds = retryAt ? Math.max(0, Math.ceil((retryAt - now) / 1000)) : 0;
+  const cooldownSeconds = retryAt
+    ? Math.max(0, Math.ceil((retryAt - now) / 1000))
+    : 0;
 
   useEffect(() => {
     if (!retryAt) return undefined;
@@ -73,7 +82,15 @@ export default function Login() {
   }, [retryAt]);
 
   if (initialising) {
-    return <PageLoader label={apiStatus === 'starting' ? 'Connecting to the CRM API…' : 'Checking the CRM API…'} />;
+    return (
+      <PageLoader
+        label={
+          apiStatus === 'starting'
+            ? 'Connecting to the CRM API…'
+            : 'Checking the CRM API…'
+        }
+      />
+    );
   }
   if (apiStatus === 'unavailable') {
     return (
@@ -82,7 +99,9 @@ export default function Login() {
           <BrandLogo width={180} />
           <strong>CRM connection unavailable</strong>
           <span role="alert">{apiError}</span>
-          <button type="button" className="btn btn-primary" onClick={retryApi}>Retry connection</button>
+          <button type="button" className="btn btn-primary" onClick={retryApi}>
+            Retry connection
+          </button>
         </div>
       </main>
     );
@@ -97,14 +116,20 @@ export default function Login() {
     setFormError(null);
     try {
       await login(values.identifier, values.password, accountType);
-      const returnTo = location.state?.from ? `${location.state.from.pathname || ''}${location.state.from.search || ''}` : '';
+      const returnTo = location.state?.from
+        ? `${location.state.from.pathname || ''}${location.state.from.search || ''}`
+        : '';
       navigate(safeAppPath(returnTo) || '/', { replace: true });
     } catch (err) {
       // Whatever the backend says — it deliberately does not reveal whether the
       // username or the password was the wrong part.
       const message = apiErrorMessage(err, 'Login failed. Please try again.');
       if (err.response?.status === 429) {
-        const seconds = Number(err.response.headers?.['retry-after'] || err.response.data?.retryAfterSeconds || 0);
+        const seconds = Number(
+          err.response.headers?.['retry-after'] ||
+            err.response.data?.retryAfterSeconds ||
+            0
+        );
         if (seconds > 0) {
           setRetryAt(Date.now() + seconds * 1000);
           setNow(Date.now());
@@ -130,7 +155,10 @@ export default function Login() {
           <h2>
             Clients, projects and content — <em>in one place.</em>
           </h2>
-          <p>Plan the work, track every deadline and keep client conversations on record for the whole SAGE team.</p>
+          <p>
+            Plan the work, track every deadline and keep client conversations on
+            record for the whole SAGE team.
+          </p>
         </div>
         <small>© {new Date().getFullYear()} Sage GFX · Digital Solutions</small>
       </aside>
@@ -140,19 +168,32 @@ export default function Login() {
           <ThemeToggle className="segmented theme-segmented" />
         </div>
 
-        <form className="auth-card" onSubmit={handleSubmit(onSubmit)} noValidate>
+        <form
+          className="auth-card"
+          onSubmit={handleSubmit(onSubmit)}
+          noValidate
+        >
           <BrandLogo onDark={theme === 'dark'} className="auth-mobile-brand" />
           <h1>Sign in</h1>
-          <p className="muted" style={{ margin: '0 0 14px', fontSize: 14 }}>Choose Admin or Employee to continue.</p>
+          <p className="muted" style={{ margin: '0 0 14px', fontSize: 14 }}>
+            Choose Admin or Employee to continue.
+          </p>
 
-          <div className="segmented auth-account-types" role="group" aria-label="Account type">
+          <div
+            className="segmented auth-account-types"
+            role="group"
+            aria-label="Account type"
+          >
             {ACCOUNT_PORTALS.map(({ key, label, icon: Icon }) => (
               <button
                 key={key}
                 type="button"
                 className={accountType === key ? 'active' : ''}
                 aria-pressed={accountType === key}
-                onClick={() => { setAccountType(key); setFormError(null); }}
+                onClick={() => {
+                  setAccountType(key);
+                  setFormError(null);
+                }}
               >
                 <Icon size={15} /> {label}
               </button>
@@ -164,7 +205,12 @@ export default function Login() {
           {formError && (
             <div role="alert" className="alert alert-error">
               {formError}
-              {cooldownSeconds > 0 && <div style={{ marginTop: 5 }}>You can try again in {cooldownSeconds} second{cooldownSeconds === 1 ? '' : 's'}.</div>}
+              {cooldownSeconds > 0 && (
+                <div style={{ marginTop: 5 }}>
+                  You can try again in {cooldownSeconds} second
+                  {cooldownSeconds === 1 ? '' : 's'}.
+                </div>
+              )}
             </div>
           )}
 
@@ -179,7 +225,9 @@ export default function Login() {
               aria-invalid={errors.identifier ? 'true' : undefined}
               {...register('identifier')}
             />
-            {errors.identifier && <span className="field-error">{errors.identifier.message}</span>}
+            {errors.identifier && (
+              <span className="field-error">{errors.identifier.message}</span>
+            )}
           </div>
 
           <div className="field">
@@ -202,14 +250,29 @@ export default function Login() {
                 {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>
             </div>
-            {errors.password && <span className="field-error">{errors.password.message}</span>}
+            {errors.password && (
+              <span className="field-error">{errors.password.message}</span>
+            )}
           </div>
 
-          <button type="submit" disabled={isSubmitting || cooldownSeconds > 0} className="btn btn-primary auth-submit">
+          <button
+            type="submit"
+            disabled={isSubmitting || cooldownSeconds > 0}
+            className="btn btn-primary auth-submit"
+          >
             {isSubmitting ? <Spinner /> : <LogIn size={16} />}
-            {isSubmitting ? 'Signing in…' : cooldownSeconds > 0 ? `Try again in ${cooldownSeconds}s` : 'Sign in'}
+            {isSubmitting
+              ? 'Signing in…'
+              : cooldownSeconds > 0
+                ? `Try again in ${cooldownSeconds}s`
+                : 'Sign in'}
           </button>
-          {isEmployeePortal && <p className="auth-register-link">First time here? <Link to="/register">Register as an employee</Link></p>}
+          {isEmployeePortal && (
+            <p className="auth-register-link">
+              First time here?{' '}
+              <Link to="/register">Register as an employee</Link>
+            </p>
+          )}
         </form>
       </main>
     </div>

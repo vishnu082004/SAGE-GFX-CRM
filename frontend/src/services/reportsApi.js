@@ -2,10 +2,13 @@ import api from './api';
 
 const reportsApi = {
   options: () => api.get('/reports/options').then((r) => r.data.data),
-  performance: (params) => api.get('/reports/performance', { params }).then((r) => r.data.data),
-  myPerformance: (params) => api.get('/reports/my-performance', { params }).then((r) => r.data.data),
+  performance: (params) =>
+    api.get('/reports/performance', { params }).then((r) => r.data.data),
+  myPerformance: (params) =>
+    api.get('/reports/my-performance', { params }).then((r) => r.data.data),
   /** type: employee | client | department */
-  get: (type, params) => api.get(`/reports/${type}`, { params }).then((r) => r.data.data),
+  get: (type, params) =>
+    api.get(`/reports/${type}`, { params }).then((r) => r.data.data),
 
   /**
    * Downloads an export. Goes through Axios (not a plain link) so the bearer
@@ -17,7 +20,9 @@ const reportsApi = {
       responseType: 'blob',
       timeout: 120000,
     });
-    const match = /filename="([^"]+)"/.exec(res.headers['content-disposition'] || '');
+    const match = /filename="([^"]+)"/.exec(
+      res.headers['content-disposition'] || ''
+    );
     const name = match ? match[1] : `sage-${type}-report.${format}`;
 
     const url = URL.createObjectURL(res.data);

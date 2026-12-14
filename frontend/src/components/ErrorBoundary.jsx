@@ -30,18 +30,35 @@ export default class ErrorBoundary extends React.Component {
             title="This page could not be displayed"
             actions={
               <>
-                <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>Reload page</button>
-                <a className="btn" href="/">Go to dashboard</a>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => window.location.reload()}
+                >
+                  Reload page
+                </button>
+                <a className="btn" href="/">
+                  Go to dashboard
+                </a>
               </>
             }
           >
-            An unexpected error occurred. Your data has not been changed. Try reloading; if it keeps happening, contact your administrator.
+            An unexpected error occurred. Your data has not been changed. Try
+            reloading; if it keeps happening, contact your administrator.
           </ErrorState>
           {import.meta.env.DEV && (
-            <section className="page-error-details" aria-label="Development error details">
+            <section
+              className="page-error-details"
+              aria-label="Development error details"
+            >
               <strong>Development error</strong>
               <pre>{this.state.error?.message || String(this.state.error)}</pre>
-              {this.state.componentStack && <details><summary>Component stack</summary><pre>{this.state.componentStack}</pre></details>}
+              {this.state.componentStack && (
+                <details>
+                  <summary>Component stack</summary>
+                  <pre>{this.state.componentStack}</pre>
+                </details>
+              )}
             </section>
           )}
         </div>

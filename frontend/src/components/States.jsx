@@ -6,7 +6,15 @@ import logoDarkUrl from '../assets/brand/sage-gfx-logo-dark.png';
 
 /** The Sage GFX infinity mark (transparent PNG). Decorative: the name is always next to it. */
 export function BrandMark({ className = '' }) {
-  return <img src={markUrl} className={`brand-mark ${className}`} alt="" aria-hidden="true" draggable="false" />;
+  return (
+    <img
+      src={markUrl}
+      className={`brand-mark ${className}`}
+      alt=""
+      aria-hidden="true"
+      draggable="false"
+    />
+  );
 }
 
 /**
@@ -26,7 +34,12 @@ export function BrandLogo({ onDark = false, className = '', width }) {
 }
 
 export function Spinner({ large = false }) {
-  return <span className={`spinner${large ? ' spinner-lg' : ''}`} aria-hidden="true" />;
+  return (
+    <span
+      className={`spinner${large ? ' spinner-lg' : ''}`}
+      aria-hidden="true"
+    />
+  );
 }
 
 /** Inline "Loading…" with a spinner; `block` centres it in its own area. */
@@ -53,7 +66,14 @@ export function PageLoader({ label = 'Loading SAGE CRM…' }) {
 }
 
 /** Empty or error message with an optional icon and actions. */
-export function StateMessage({ icon: Icon = Inbox, title, titleAs: Title = 'p', children, actions, tone = 'default' }) {
+export function StateMessage({
+  icon: Icon = Inbox,
+  title,
+  titleAs: Title = 'p',
+  children,
+  actions,
+  tone = 'default',
+}) {
   return (
     <div className="state" role={tone === 'danger' ? 'alert' : undefined}>
       <div className={`state-icon${tone === 'danger' ? ' danger' : ''}`}>
@@ -66,9 +86,18 @@ export function StateMessage({ icon: Icon = Inbox, title, titleAs: Title = 'p', 
   );
 }
 
-export function ErrorState({ title = 'Something went wrong', children, actions }) {
+export function ErrorState({
+  title = 'Something went wrong',
+  children,
+  actions,
+}) {
   return (
-    <StateMessage icon={AlertTriangle} tone="danger" title={title} actions={actions}>
+    <StateMessage
+      icon={AlertTriangle}
+      tone="danger"
+      title={title}
+      actions={actions}
+    >
       {children}
     </StateMessage>
   );

@@ -40,7 +40,12 @@ export default function ConfirmDialog({
       width={440}
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose} disabled={busy}>
+          <button
+            type="button"
+            className="btn"
+            onClick={onClose}
+            disabled={busy}
+          >
             Cancel
           </button>
           <button
@@ -61,7 +66,10 @@ export default function ConfirmDialog({
         </div>
       )}
       <div className="confirm">
-        <span className={`confirm-icon${danger ? ' danger' : ''}`} aria-hidden="true">
+        <span
+          className={`confirm-icon${danger ? ' danger' : ''}`}
+          aria-hidden="true"
+        >
           <Icon size={20} />
         </span>
         <p className="confirm-message">{message}</p>

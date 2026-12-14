@@ -4,7 +4,20 @@
  * every timezone; converting to local time would show the previous day for
  * anyone west of UTC.
  */
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
 
 export function formatDate(value) {
   if (!value) return '—';
@@ -47,7 +60,10 @@ export function formatMinutes(minutes) {
 /** Clock time of a real timestamp, in the viewer's local time. */
 export function formatTime(value) {
   if (!value) return '—';
-  return new Date(value).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  return new Date(value).toLocaleTimeString(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
 }
 
 /** Current month as YYYY-MM in local time. */
@@ -67,7 +83,10 @@ export function todayKey() {
 export function formatMonth(month) {
   if (!month) return '';
   const [y, m] = month.split('-').map(Number);
-  return new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  return new Date(y, m - 1, 1).toLocaleDateString(undefined, {
+    month: 'long',
+    year: 'numeric',
+  });
 }
 
 export function daysLabel(days) {
@@ -88,7 +107,9 @@ export function safeHttpUrl(value) {
   const v = value.trim();
   try {
     const url = new URL(v);
-    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
+    return url.protocol === 'http:' || url.protocol === 'https:'
+      ? url.href
+      : null;
   } catch {
     return null;
   }
@@ -102,5 +123,8 @@ export function safeHttpUrl(value) {
  */
 export function safeAppPath(value) {
   if (typeof value !== 'string') return null;
-  return /^\/(?![/\\])[^\s\\]*$/.test(value) && !/^\/[a-z][a-z0-9+.-]*:/i.test(value) ? value : null;
+  return /^\/(?![/\\])[^\s\\]*$/.test(value) &&
+    !/^\/[a-z][a-z0-9+.-]*:/i.test(value)
+    ? value
+    : null;
 }

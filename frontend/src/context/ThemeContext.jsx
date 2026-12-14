@@ -1,4 +1,11 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 
 const STORAGE_KEY = 'sage_crm_theme';
 const ThemeContext = createContext(null);
@@ -13,7 +20,8 @@ function readPreference() {
 }
 
 const systemPrefersDark = () =>
-  typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+  typeof window !== 'undefined' &&
+  window.matchMedia?.('(prefers-color-scheme: dark)').matches;
 
 /**
  * Light / dark / follow-the-system. The resolved theme is written to
@@ -32,11 +40,14 @@ export function ThemeProvider({ children }) {
     return () => mq.removeEventListener?.('change', onChange);
   }, []);
 
-  const theme = preference === 'system' ? (systemDark ? 'dark' : 'light') : preference;
+  const theme =
+    preference === 'system' ? (systemDark ? 'dark' : 'light') : preference;
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#08080b' : '#0b0b0f');
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', theme === 'dark' ? '#08080b' : '#0b0b0f');
   }, [theme]);
 
   const setPreference = useCallback((next) => {
@@ -48,8 +59,13 @@ export function ThemeProvider({ children }) {
     }
   }, []);
 
-  const value = useMemo(() => ({ preference, theme, setPreference }), [preference, theme, setPreference]);
-  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+  const value = useMemo(
+    () => ({ preference, theme, setPreference }),
+    [preference, theme, setPreference]
+  );
+  return (
+    <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
+  );
 }
 
 export function useTheme() {
