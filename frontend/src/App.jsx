@@ -35,6 +35,9 @@ import Attendance from './pages/Attendance.jsx';
 import EmployeeAttendance from './pages/EmployeeAttendance.jsx';
 import CredentialSetup from './pages/CredentialSetup.jsx';
 import Leads from './pages/Leads.jsx';
+import Proposals from './pages/Proposals.jsx';
+import PublicProposal from './pages/PublicProposal.jsx';
+import WebsiteManagement from './pages/WebsiteManagement.jsx';
 import useAuth from './hooks/useAuth.js';
 import {
   CONTENT_WORKSPACE_DEPARTMENTS,
@@ -102,6 +105,8 @@ export default function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<EmployeeRegister />} />
       <Route path="/credential-setup" element={<CredentialSetup />} />
+      <Route path="/proposal/:token" element={<PublicProposal />} />
+      <Route path="/agreement/:token" element={<PublicProposal agreement />} />
 
       <Route element={<ProtectedRoute />}>
         <Route element={<AppLayout />}>
@@ -110,6 +115,7 @@ export default function App() {
           <Route path="/unauthorized" element={<Unauthorized />} />
 
           <Route path="/clients" element={<Clients />} />
+          <Route path="/proposals" element={<Proposals />} />
           <Route path="/clients/:id" element={<ClientDetail />} />
           <Route path="/projects" element={<Projects />} />
           <Route path="/projects/:id" element={<ProjectDetail />} />
@@ -202,6 +208,15 @@ export default function App() {
             <Route path="/employees" element={<Employees />} />
           </Route>
           <Route element={<RoleRoute allow={['admin']} />}>
+            <Route path="/website" element={<WebsiteManagement />} />
+            <Route path="/website/pages" element={<WebsiteManagement />} />
+            <Route path="/website/services" element={<WebsiteManagement />} />
+            <Route path="/website/portfolio" element={<WebsiteManagement />} />
+            <Route path="/website/media" element={<WebsiteManagement />} />
+            <Route path="/website/blog" element={<WebsiteManagement />} />
+            <Route path="/website/seo" element={<WebsiteManagement />} />
+            <Route path="/website/settings" element={<WebsiteManagement />} />
+            <Route path="/website/enquiries" element={<WebsiteManagement />} />
             <Route path="/departments" element={<Departments />} />
             <Route path="/attendance" element={<Attendance />} />
             <Route path="/activity-logs" element={<ActivityLogs />} />

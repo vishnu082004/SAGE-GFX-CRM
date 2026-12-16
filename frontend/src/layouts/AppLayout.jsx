@@ -26,6 +26,8 @@ import {
   X,
   Plus,
   ClipboardCheck,
+  FileText,
+  Globe2,
 } from 'lucide-react';
 import NotificationBell from '../components/NotificationBell';
 import GlobalSearch from '../components/GlobalSearch';
@@ -53,6 +55,8 @@ const SECTIONS = [
       },
       { to: '/projects', label: 'Projects', icon: FolderKanban },
       { to: '/leads', label: 'Leads', icon: UserPlus, adminOnly: true },
+      { to: '/proposals', label: 'Proposals & Agreements', icon: FileText },
+      { to: '/website', label: 'Website Management', icon: Globe2, adminOnly: true },
       { to: '/clients', label: 'Clients', icon: Briefcase },
       {
         to: '/content/master',
