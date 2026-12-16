@@ -8,9 +8,11 @@ import {
   Mail,
   MessageCircle,
   Check,
+  Copy,
   Search,
   UserRoundCheck,
   Send,
+  Printer,
 } from 'lucide-react';
 import leadsApi from '../services/leadsApi';
 import departmentsApi from '../services/departmentsApi';
@@ -20,6 +22,9 @@ import { useNotice } from '../context/ToastContext';
 import { Loading } from '../components/States';
 import Modal from '../components/Modal';
 import clientsApi from '../services/clientsApi';
+import useAuth from '../hooks/useAuth';
+import ProposalComposer from '../components/leads/ProposalComposer';
+import AgreementEditor from '../components/leads/AgreementEditor';
 
 const EMPTY = {
   name: '',
@@ -27,6 +32,8 @@ const EMPTY = {
   contactPerson: '',
   email: '',
   phone: '',
+  whatsapp: '',
+  industry: '',
   source: '',
   status: 'new',
   estimatedValue: '',
@@ -46,6 +53,51 @@ const label = (s) =>
   ({ qualified: 'Negotiation', proposal: 'Proposal Sent' })[s] ||
   s.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase());
 
+function proposalMessage(lead, item, fallbackSender) {
+  const quote = item.proposalData || {};
+  const contactName = quote.contactName || lead.contactPerson || lead.name;
+  const company = quote.company || lead.company || lead.name;
+  const lines = (quote.services || [])
+    .filter((service) => service.selected)
+    .map((service) => `- ${service.name}: INR ${Number(service.price).toLocaleString('en-IN')} ${service.unit}`);
+  return [
+    `Hello ${contactName},`,
+    '',
+    `Thank you for the opportunity to work with ${company}.`,
+    quote.industry ? `Industry: ${quote.industry}` : '',
+    quote.goals ? `\nYour goals\n${quote.goals}` : '',
+    `\nScope and investment\n${lines.join('\n') || item.title}`,
+    `Total: INR ${Number(item.amount || 0).toLocaleString('en-IN')}`,
+    quote.timeline ? `\nTimeline: ${quote.timeline} from kickoff.` : '',
+    quote.extraNote || item.notes || '',
+    `Valid for ${quote.validDays || 15} days. Fees exclude applicable taxes and ad spend.`,
+    `\nRegards,\n${quote.senderName || fallbackSender || 'Sage GFX'}\nSage GFX Digital Solutions${quote.senderPhone ? `\n${quote.senderPhone}` : ''}`,
+  ].filter(Boolean).join('\n');
+}
+
+const escapeHtml = (value) =>
+  String(value ?? '').replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[char]);
+
+function proposalDocument(lead, item) {
+  const quote = item.proposalData || {};
+  const company = quote.company || lead.company || lead.name;
+  const contact = quote.contactName || lead.contactPerson || lead.name;
+  const services = (quote.services || []).filter((service) => service.selected);
+  const subtotal = services.reduce((sum, service) => sum + Number(service.price || 0), 0);
+  const discountPercent = Math.max(0, Math.min(100, Number(quote.discountPercent) || 0));
+  const rows = services.map((service) => `<tr><td>${escapeHtml(service.name)}</td><td>INR ${Number(service.price).toLocaleString('en-IN')} ${escapeHtml(service.unit)}</td></tr>`).join('');
+  const discount = discountPercent ? `<tr><td>Discount (${discountPercent}%)</td><td>−INR ${(subtotal * discountPercent / 100).toLocaleString('en-IN')}</td></tr>` : '';
+  const goals = quote.goals ? `<h2>Your goals</h2><p>${escapeHtml(quote.goals).replace(/\n/g, '<br>')}</p>` : '';
+  const note = quote.extraNote ? `<h2>Notes</h2><p>${escapeHtml(quote.extraNote).replace(/\n/g, '<br>')}</p>` : '';
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(item.title)}</title><style>body{font:15px/1.55 Arial,sans-serif;color:#17202b;max-width:850px;margin:36px auto;padding:0 24px}h1{font-size:26px;margin-bottom:4px}h2{font-size:17px;color:#0f766e;margin:22px 0 6px}.muted{color:#667085}table{width:100%;border-collapse:collapse;margin:8px 0}td,th{text-align:left;padding:9px;border-bottom:1px solid #dfe3ea}td:last-child,th:last-child{text-align:right;white-space:nowrap}.total td{font-weight:bold}@media print{body{margin:0 auto;padding:0 12mm}}</style></head><body><p class="muted">Sage GFX Digital Solutions · ${new Date().toLocaleDateString('en-IN')}</p><h1>${escapeHtml(item.title)}</h1><p>Prepared for ${escapeHtml(company)}${quote.industry ? ` · ${escapeHtml(quote.industry)}` : ''}</p><p>Dear ${escapeHtml(contact)},</p>${goals}<h2>Scope and investment</h2><table><thead><tr><th>Service</th><th>Fee</th></tr></thead><tbody>${rows || '<tr><td colspan="2">No services selected</td></tr>'}${discount}<tr class="total"><td>Total</td><td>INR ${Number(item.amount || 0).toLocaleString('en-IN')}</td></tr></tbody></table><h2>Timeline</h2><p>${escapeHtml(quote.timeline || 'To be discussed')} from kickoff.</p>${note}<p class="muted">This proposal is valid for ${escapeHtml(quote.validDays || 15)} days. Fees exclude applicable taxes and ad spend.</p><p>Warm regards,<br><strong>${escapeHtml(quote.senderName || 'Sage GFX')}</strong><br>Sage GFX Digital Solutions${quote.senderPhone ? `<br>${escapeHtml(quote.senderPhone)}` : ''}</p></body></html>`;
+}
+
 export default function Leads() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [rows, setRows] = useState(null);
@@ -55,18 +107,13 @@ export default function Leads() {
   const [departments, setDepartments] = useState([]);
   const [employees, setEmployees] = useState([]);
   const [proposalLeadId, setProposalLeadId] = useState(null);
-  const [proposal, setProposal] = useState({
-    title: '',
-    amount: '',
-    status: 'draft',
-    deliveryChannel: 'email',
-    notes: '',
-  });
+  const [agreementProposalId, setAgreementProposalId] = useState(null);
   const [search, setSearch] = useState('');
   const [stageFilter, setStageFilter] = useState('all');
   const [selectedLeadId, setSelectedLeadId] = useState(null);
   const [convertingId, setConvertingId] = useState(null);
   const notice = useNotice();
+  const { user } = useAuth();
 
   useEffect(() => {
     if (searchParams.get('create') !== '1') return;
@@ -92,11 +139,11 @@ export default function Leads() {
     departmentsApi
       .list()
       .then(setDepartments)
-      .catch(() => {});
+      .catch(() => { });
     usersApi
       .options()
       .then(setEmployees)
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   function change(key, value) {
@@ -153,10 +200,15 @@ export default function Leads() {
         name: lead.company || lead.name,
         contactPerson: lead.contactPerson || lead.name,
         email: lead.email || null,
-        phone: lead.phone || null,
+        phone: lead.phone || lead.whatsapp || null,
         status: 'active',
         startDate: new Date().toISOString().slice(0, 10),
-        notes: [`Converted from lead #${lead.id}.`, lead.notes]
+        notes: [
+          `Converted from lead #${lead.id}.`,
+          lead.industry ? `Industry: ${lead.industry}` : null,
+          lead.whatsapp ? `WhatsApp: ${lead.whatsapp}` : null,
+          lead.notes,
+        ]
           .filter(Boolean)
           .join('\n\n'),
       });
@@ -195,31 +247,26 @@ export default function Leads() {
     }
   }
 
-  async function saveProposal(e) {
-    e.preventDefault();
+  async function saveProposal(payload) {
     try {
-      await leadsApi.createProposal(proposalLeadId, {
-        ...proposal,
-        amount: proposal.amount || null,
-      });
-      setProposal({
-        title: '',
-        amount: '',
-        status: 'draft',
-        deliveryChannel: 'email',
-        notes: '',
-      });
+      await leadsApi.createProposal(proposalLeadId, payload);
       setProposalLeadId(null);
       await reload();
       notice('Proposal saved.');
     } catch (e) {
-      setError(apiErrorMessage(e, 'Could not save proposal'));
+      const message = apiErrorMessage(e, 'Could not save proposal');
+      setError(message);
+      throw new Error(message);
     }
   }
   async function changeProposalStatus(proposalId, status) {
     try {
       await leadsApi.setProposalStatus(proposalId, status);
       await reload();
+      if (status === 'accepted') {
+        setAgreementProposalId(proposalId);
+        notice('Proposal accepted. Review the generated service agreement.');
+      }
       if (status === 'sent')
         notice(
           'Marked as sent externally. No message was sent by SageGFX CRM.'
@@ -228,14 +275,29 @@ export default function Leads() {
       setError(apiErrorMessage(e, 'Could not update proposal'));
     }
   }
+  async function saveAgreement(proposalId, payload) {
+    try {
+      await leadsApi.updateProposalAgreement(proposalId, payload);
+      await reload();
+      setAgreementProposalId(null);
+      notice('Service agreement saved.');
+    } catch (e) {
+      const message = apiErrorMessage(e, 'Could not save agreement');
+      setError(message);
+      throw new Error(message);
+    }
+  }
   function openProposalDraft(lead, item, channel) {
-    const amount = item.amount
-      ? `\nAmount: ${Number(item.amount).toLocaleString()}`
-      : '';
-    const body = `Hello ${lead.contactPerson || lead.name},\n\n${item.title}${amount}\n\n${item.notes || ''}\n\nRegards,\nSageGFX`;
+    const quote = item.proposalData || {};
+    const body = proposalMessage(lead, item, user?.name);
+    const email = quote.email || lead.email;
     if (channel === 'email') {
+      if (!email) {
+        notice('Add a client email before opening an email draft.');
+        return;
+      }
       window.open(
-        `mailto:${encodeURIComponent(lead.email)}?subject=${encodeURIComponent(item.title)}&body=${encodeURIComponent(body)}`,
+        `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(item.title)}&body=${encodeURIComponent(body)}`,
         '_blank',
         'noopener'
       );
@@ -244,7 +306,12 @@ export default function Leads() {
       );
       return;
     }
-    const phone = String(lead.phone || '').replace(/\D/g, '');
+    let phone = String(quote.whatsapp || lead.whatsapp || lead.phone || '').replace(/\D/g, '');
+    if (phone.length === 10) phone = `91${phone}`;
+    if (phone.length < 10) {
+      notice('Add a client WhatsApp number before opening a WhatsApp draft.');
+      return;
+    }
     window.open(
       `https://wa.me/${phone}?text=${encodeURIComponent(body)}`,
       '_blank',
@@ -253,6 +320,27 @@ export default function Leads() {
     notice(
       'WhatsApp draft opened. Press Send in WhatsApp, then mark the proposal as sent here.'
     );
+  }
+  async function copyProposal(lead, item) {
+    try {
+      await navigator.clipboard.writeText(proposalMessage(lead, item, user?.name));
+      notice('Proposal text copied.');
+    } catch {
+      notice('Clipboard access was blocked by the browser.');
+    }
+  }
+  function printProposal(lead, item) {
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) {
+      notice('Allow the print window, then try again.');
+      return;
+    }
+    printWindow.opener = null;
+    printWindow.document.open();
+    printWindow.document.write(proposalDocument(lead, item));
+    printWindow.document.close();
+    printWindow.focus();
+    printWindow.print();
   }
 
   const visibleRows = useMemo(() => {
@@ -267,6 +355,8 @@ export default function Leads() {
             row.contactPerson,
             row.email,
             row.phone,
+            row.whatsapp,
+            row.industry,
             row.source,
           ].some((value) =>
             String(value || '')
@@ -461,6 +551,15 @@ export default function Leads() {
                 />
               </label>
               <label className="field">
+                WhatsApp number
+                <input
+                  className="input"
+                  value={form.whatsapp || ''}
+                  onChange={(e) => change('whatsapp', e.target.value)}
+                  placeholder="Country code and number"
+                />
+              </label>
+              <label className="field">
                 Interested Department
                 <select
                   className="select"
@@ -499,6 +598,15 @@ export default function Leads() {
                     className="input"
                     value={form.company || ''}
                     onChange={(e) => change('company', e.target.value)}
+                  />
+                </label>
+                <label className="field">
+                  Industry
+                  <input
+                    className="input"
+                    value={form.industry || ''}
+                    onChange={(e) => change('industry', e.target.value)}
+                    placeholder="Healthcare, real estate..."
                   />
                 </label>
                 <label className="field">
@@ -655,13 +763,6 @@ export default function Leads() {
                         onClick={() => {
                           setSelectedLeadId(row.id);
                           setProposalLeadId(row.id);
-                          setProposal({
-                            title: '',
-                            amount: '',
-                            status: 'draft',
-                            deliveryChannel: 'email',
-                            notes: '',
-                          });
                         }}
                       >
                         <FileText size={13} />
@@ -676,13 +777,6 @@ export default function Leads() {
                           onClick={() => {
                             setSelectedLeadId(row.id);
                             setProposalLeadId(row.id);
-                            setProposal({
-                              title: '',
-                              amount: '',
-                              status: 'draft',
-                              deliveryChannel: 'email',
-                              notes: '',
-                            });
                           }}
                         >
                           <Send size={13} />
@@ -764,6 +858,14 @@ export default function Leads() {
               <strong>{selectedLead.phone || '—'}</strong>
             </div>
             <div>
+              <span className="muted">WhatsApp</span>
+              <strong>{selectedLead.whatsapp || '—'}</strong>
+            </div>
+            <div>
+              <span className="muted">Industry</span>
+              <strong>{selectedLead.industry || '—'}</strong>
+            </div>
+            <div>
               <span className="muted">Source / owner</span>
               <strong>
                 {[selectedLead.source, selectedLead.assignedTo?.name]
@@ -781,13 +883,6 @@ export default function Leads() {
               className="btn btn-primary"
               onClick={() => {
                 setProposalLeadId(selectedLead.id);
-                setProposal({
-                  title: '',
-                  amount: '',
-                  status: 'draft',
-                  deliveryChannel: 'email',
-                  notes: '',
-                });
               }}
             >
               <Plus size={14} />
@@ -825,7 +920,7 @@ export default function Leads() {
                     <button
                       type="button"
                       className="btn btn-sm"
-                      disabled={!selectedLead.email}
+                      disabled={!(p.proposalData?.email || selectedLead.email)}
                       onClick={() =>
                         openProposalDraft(selectedLead, p, 'email')
                       }
@@ -836,13 +931,29 @@ export default function Leads() {
                     <button
                       type="button"
                       className="btn btn-sm"
-                      disabled={!selectedLead.phone}
+                      disabled={!(p.proposalData?.whatsapp || selectedLead.whatsapp || selectedLead.phone)}
                       onClick={() =>
                         openProposalDraft(selectedLead, p, 'whatsapp')
                       }
                     >
                       <MessageCircle size={13} />
                       WhatsApp
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => copyProposal(selectedLead, p)}
+                    >
+                      <Copy size={13} />
+                      Copy text
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => printProposal(selectedLead, p)}
+                    >
+                      <Printer size={13} />
+                      PDF / Print
                     </button>
                     {p.status !== 'sent' && (
                       <button
@@ -852,6 +963,15 @@ export default function Leads() {
                       >
                         <Check size={13} />
                         Mark sent externally
+                      </button>
+                    )}
+                    {p.status === 'accepted' && p.agreementData && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-primary"
+                        onClick={() => setAgreementProposalId(p.id)}
+                      >
+                        Service agreement
                       </button>
                     )}
                     <select
@@ -878,127 +998,29 @@ export default function Leads() {
           )}
         </section>
       )}
-      {proposalLeadId &&
-        (() => {
-          const lead = rows?.find((r) => r.id === proposalLeadId);
-          return lead ? (
-            <Modal
-              title={`Send proposal · ${lead.name}`}
-              onClose={() => setProposalLeadId(null)}
-              width={680}
-              footer={
-                <>
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => setProposalLeadId(null)}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    form="proposal-form"
-                    className="btn btn-primary"
-                  >
-                    <Plus size={14} />
-                    Save proposal
-                  </button>
-                </>
-              }
-            >
-              <p className="muted">
-                This saves the proposal in CRM. Email and WhatsApp actions open
-                drafts for you to send.
-              </p>
-              <form
-                id="proposal-form"
-                className="grid-2"
-                onSubmit={saveProposal}
-              >
-                <label className="field">
-                  Title
-                  <input
-                    className="input"
-                    required
-                    value={proposal.title}
-                    onChange={(e) =>
-                      setProposal({ ...proposal, title: e.target.value })
-                    }
-                  />
-                </label>
-                <label className="field">
-                  Amount
-                  <input
-                    className="input"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={proposal.amount}
-                    onChange={(e) =>
-                      setProposal({ ...proposal, amount: e.target.value })
-                    }
-                  />
-                </label>
-                <label className="field">
-                  Status
-                  <select
-                    className="select"
-                    value={proposal.status}
-                    onChange={(e) =>
-                      setProposal({ ...proposal, status: e.target.value })
-                    }
-                  >
-                    {['draft', 'accepted', 'rejected', 'expired'].map((s) => (
-                      <option key={s} value={s}>
-                        {label(s)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="field">
-                  Preferred delivery
-                  <select
-                    className="select"
-                    value={proposal.deliveryChannel}
-                    onChange={(e) =>
-                      setProposal({
-                        ...proposal,
-                        deliveryChannel: e.target.value,
-                      })
-                    }
-                  >
-                    {[
-                      ['email', 'Email'],
-                      ['whatsapp', 'WhatsApp'],
-                      ['in_person', 'In person'],
-                      ['other', 'Other'],
-                    ].map(([v, t]) => (
-                      <option key={v} value={v}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="field" style={{ gridColumn: '1 / -1' }}>
-                  Notes
-                  <textarea
-                    className="textarea"
-                    value={proposal.notes}
-                    onChange={(e) =>
-                      setProposal({ ...proposal, notes: e.target.value })
-                    }
-                  />
-                </label>
-                <div>
-                  <button className="btn btn-primary">
-                    <Plus size={14} />
-                    Add proposal
-                  </button>
-                </div>
-              </form>
-            </Modal>
-          ) : null;
-        })()}
+      {proposalLeadId && (() => {
+        const lead = rows?.find((row) => row.id === proposalLeadId);
+        return lead ? (
+          <ProposalComposer
+            lead={lead}
+            user={user}
+            onClose={() => setProposalLeadId(null)}
+            onSave={saveProposal}
+          />
+        ) : null;
+      })()}
+      {agreementProposalId && (() => {
+        const lead = (rows || []).find((row) => row.proposals?.some((item) => item.id === agreementProposalId));
+        const proposal = lead?.proposals?.find((item) => item.id === agreementProposalId);
+        return lead && proposal?.agreementData ? (
+          <AgreementEditor
+            lead={lead}
+            proposal={proposal}
+            onClose={() => setAgreementProposalId(null)}
+            onSave={saveAgreement}
+          />
+        ) : null;
+      })()}
     </div>
   );
 }

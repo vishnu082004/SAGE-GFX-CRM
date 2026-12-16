@@ -597,6 +597,14 @@ export default function ProductionTrackerSheet() {
         </form>
       )}
 
+      <div className="prod-sheet-toolbar" aria-label="Worksheet status">
+        <div className="prod-sheet-toolbar-title">
+          <Table2 size={15} aria-hidden="true" />
+          <strong>Daily Production Tracker</strong>
+          <span>{rows.length} {rows.length === 1 ? 'row' : 'rows'}</span>
+        </div>
+        <span className="prod-sheet-save-hint">Edit a cell and leave it to save</span>
+      </div>
       <div className="prod-sheet-grid-wrap">
         <table className="prod-sheet-table">
           <thead>

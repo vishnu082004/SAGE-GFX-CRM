@@ -22,7 +22,7 @@ const EMPTY = {
 /** Read-only audit trail. All records and values are supplied by the server. */
 export default function ActivityLogs() {
   const [params] = useSearchParams();
-  const { filters, setFilter, data, loading, error } = useListQuery(
+  const { filters, setFilter, data, loading, error  } = useListQuery(
     activityApi.list,
     {
       ...EMPTY,

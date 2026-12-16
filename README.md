@@ -21,7 +21,7 @@ docs/                     Project, API, operations, and migration documentation
 scripts/                  Local development launcher
 ```
 
-## Run the CRM
+## Run the CRMā
 
  At the repository root, install npm dependencies once:
 

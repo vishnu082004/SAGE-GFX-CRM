@@ -4,7 +4,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from .serializers import LeadProposalSerializer, LeadProposalStatusSerializer, LeadSerializer
+from .serializers import LeadAgreementSerializer, LeadProposalSerializer, LeadProposalStatusSerializer, LeadSerializer
 from .services import (
     create_lead,
     create_proposal,
@@ -14,6 +14,7 @@ from .services import (
     list_proposals,
     update_lead,
     update_proposal_status,
+    update_proposal_agreement,
 )
 
 
@@ -74,4 +75,16 @@ def lead_proposal_status(request, proposal_id):
     return _ok(
         {"proposal": update_proposal_status(proposal_id, serializer.validated_data["status"], request.user)},
         "Proposal status updated",
+    )
+
+
+@api_view(["PUT"])
+@permission_classes([IsAuthenticated])
+def lead_proposal_agreement(request, proposal_id):
+    _admin(request)
+    serializer = LeadAgreementSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    return _ok(
+        {"proposal": update_proposal_agreement(proposal_id, serializer.validated_data, request.user)},
+        "Proposal agreement updated",
     )

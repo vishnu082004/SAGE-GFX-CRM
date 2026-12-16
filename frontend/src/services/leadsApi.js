@@ -17,6 +17,10 @@ const leadsApi = {
     api
       .patch(`/leads/proposals/${proposalId}/status`, { status })
       .then((r) => r.data.data.proposal),
+  updateProposalAgreement: (proposalId, payload) =>
+    api
+      .put(`/leads/proposals/${proposalId}/agreement`, payload)
+      .then((r) => r.data.data.proposal),
 };
 
 export default leadsApi;

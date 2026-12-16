@@ -90,6 +90,7 @@ const PENDING_APPROVALS = [
   'resubmitted',
   'changes_requested',
 ];
+const CALENDAR_VIEWS = ['month', 'week', 'day', 'table', 'kanban'];
 const EMPTY_FILTERS = {
   client: '',
   department: '',
@@ -335,6 +336,40 @@ function PlatformBadge({ item }) {
   );
 }
 
+function weekPillTone(item) {
+  const platform = String(item.platform || '').toLowerCase();
+  const type = String(item.contentType || '').toLowerCase();
+  const dept = String(item.department || '').toLowerCase();
+  if (platform.includes('instagram') || type === 'reel' || type === 'story') return 'purple';
+  if (platform.includes('youtube') || type.includes('video') || type.includes('short') || dept.includes('video')) return 'green';
+  if (type.includes('article') || type.includes('blog') || dept === 'seo' || dept.includes('web') || platform.includes('linkedin') || platform.includes('facebook')) return 'blue';
+  return 'amber';
+}
+
+function WeekEventPill({ item, deadlineOnly = false, onOpen }) {
+  const tone = weekPillTone(item);
+  const titleLabel = item.topic || [item.platform, item.contentType].filter(Boolean).join(' ') || 'Untitled content';
+  const summaryTip = `${titleLabel} — ${item.clientName || 'No client'} · ${deadlineOnly ? 'Deadline · ' : ''}${productionLabel(item.status)}`;
+  return (
+    <button
+      type="button"
+      className={`master-week-pill tone-${tone}${deadlineOnly ? ' is-deadline' : ''}`}
+      title={summaryTip}
+      onClick={() => onOpen(item)}
+    >
+      <PlatformBadge item={item} />
+      <span className="master-week-pill-title">{titleLabel}</span>
+      <span className="master-week-pill-dots" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
+          <circle cx="12" cy="5.5" r="1.6" />
+          <circle cx="12" cy="12" r="1.6" />
+          <circle cx="12" cy="18.5" r="1.6" />
+        </svg>
+      </span>
+    </button>
+  );
+}
+
 function ContentEvent({
   item,
   onOpen,
@@ -418,9 +453,13 @@ function CalendarDay({
   onMore,
 }) {
   const iso = dateKey(date);
+  const visibleItems = items.slice(0, 3);
+  const hiddenItemCount = items.length - visibleItems.length;
   return (
     <div
       className={`master-calendar-day${currentMonth ? '' : ' outside-month'}${isToday ? ' is-today' : ''}`}
+      role="group"
+      aria-label={`${dateText(iso, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}${items.length ? `, ${items.length} calendar item${items.length === 1 ? '' : 's'}` : ', no calendar items'}`}
     >
       <div className="master-calendar-day-head">
         {items.length > 0 ? (
@@ -452,7 +491,7 @@ function CalendarDay({
         </span>
       </div>
       <div className="master-calendar-day-events">
-        {items.map(({ item, deadlineOnly }) => (
+        {visibleItems.map(({ item, deadlineOnly }) => (
           <ContentEvent
             key={`${deadlineOnly ? 'due' : 'date'}-${item.id}`}
             item={item}
@@ -462,14 +501,14 @@ function CalendarDay({
           />
         ))}
       </div>
-      {items.length > 1 && (
+      {hiddenItemCount > 0 && (
         <div className="master-calendar-day-foot">
           <button
             type="button"
             className="master-more-link"
             onClick={() => onMore(iso)}
           >
-            View all ({items.length})
+            +{hiddenItemCount} more
           </button>
         </div>
       )}
@@ -485,7 +524,10 @@ export default function MasterContentCalendar() {
   const [options, setOptions] = useState({ clients: [], people: [] });
   const [month, setMonth] = useState(monthKey(new Date()));
   const [anchorDate, setAnchorDate] = useState(today());
-  const [view, setView] = useState(() => searchParams.get('view') || 'month');
+  const [view, setView] = useState(() => {
+    const requestedView = searchParams.get('view');
+    return CALENDAR_VIEWS.includes(requestedView) ? requestedView : 'month';
+  });
   const [showFilters, setShowFilters] = useState(false);
   const [filters, setFilters] = useState(() => ({
     ...EMPTY_FILTERS,
@@ -1115,10 +1157,66 @@ export default function MasterContentCalendar() {
                 }}
               />
             </label>
+          ) : view === 'week' ? (
+            <label className="master-week-picker" title="Select week">
+              <CalendarDays size={14} aria-hidden="true" />
+              <span>{titleForPeriod()}</span>
+              <svg
+                viewBox="0 0 24 24"
+                width="14"
+                height="14"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+              <input
+                type="date"
+                aria-label="Choose week"
+                value={anchorDate}
+                onChange={(event) => {
+                  if (!event.target.value) return;
+                  setAnchorDate(event.target.value);
+                  setMonth(event.target.value.slice(0, 7));
+                }}
+              />
+            </label>
           ) : (
-            <strong>{titleForPeriod()}</strong>
+            <label className="master-week-picker" title="Select date">
+              <CalendarDays size={14} aria-hidden="true" />
+              <span>{titleForPeriod()}</span>
+              <svg
+                viewBox="0 0 24 24"
+                width="14"
+                height="14"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+              <input
+                type="date"
+                aria-label="Choose date"
+                value={anchorDate}
+                onChange={(event) => {
+                  if (!event.target.value) return;
+                  setAnchorDate(event.target.value);
+                  setMonth(event.target.value.slice(0, 7));
+                }}
+              />
+            </label>
           )}
-          {month !== monthKey(new Date()) && (
+          {((view === 'month' && month !== monthKey(new Date()))
+            || (view === 'week' && !weekDays.some((d) => dateKey(d) === today()))
+            || (view === 'day' && anchorDate !== today())) && (
             <button
               className="btn btn-sm master-today-btn"
               type="button"
@@ -1488,70 +1586,219 @@ export default function MasterContentCalendar() {
         </section>
       )}
 
-      {!loading && (view === 'week' || view === 'day') && (
-        <section
-          className={`master-agenda-grid ${view === 'day' ? 'day-view' : ''}`}
-        >
-          {activeDays.map((date) => {
+      {!loading && view === 'week' && (
+        <section className="master-week-grid" aria-label={titleForPeriod()}>
+          {weekDays.map((date) => {
             const key = dateKey(date);
+            const isTodayCell = key === today();
             const { contentItems, dueItems } = renderDayEvents(date);
+            const dayAllItems = [
+              ...contentItems.map((item) => ({ item, deadlineOnly: false })),
+              ...dueItems.map((item) => ({ item, deadlineOnly: true })),
+            ];
             return (
-              <article
-                className={`master-agenda-day${key === today() ? ' is-today' : ''}`}
+              <div
+                className={`master-week-col${isTodayCell ? ' is-today' : ''}`}
                 key={key}
               >
-                <header>
-                  <span>
-                    {date.toLocaleDateString(undefined, {
-                      weekday: view === 'day' ? 'long' : 'short',
-                    })}
+                <header className="master-week-col-head">
+                  <span className="master-week-col-weekday">
+                    {date.toLocaleDateString(undefined, { weekday: 'short' })}
                   </span>
-                  <strong>
-                    {date.toLocaleDateString(undefined, {
-                      month: 'short',
-                      day: 'numeric',
-                    })}
-                    {key === today() && <small>Today</small>}
-                  </strong>
-                </header>
-                <div className="master-agenda-content">
-                  {contentItems.map((item) => (
-                    <div
-                      key={`content-${item.id}`}
-                      className="master-agenda-entry"
-                    >
-                      <div className="master-agenda-time">
-                        {item.publishingTime || 'Content'}
-                      </div>
-                      <ContentEvent item={item} onOpen={openItem} />
-                    </div>
-                  ))}
-                  {dueItems.map((item) => (
+                  {dayAllItems.length > 0 ? (
                     <button
                       type="button"
-                      key={`due-${item.id}`}
-                      className="master-deadline-entry"
-                      onClick={() => openItem(item)}
+                      className="master-week-col-day"
+                      title={`View all ${dayAllItems.length} item(s) on ${key}`}
+                      onClick={() => setMoreDate(key)}
                     >
-                      <Clock3 size={14} />
-                      <span>
-                        <strong>{item.topic}</strong>
-                        <small>
-                          Due {item.dueDate ? dateText(item.dueDate) : 'today'}{' '}
-                          · {item.assignedTo?.name || 'Unassigned'}
-                        </small>
-                      </span>
+                      {date.getDate()}
                     </button>
+                  ) : (
+                    <span className="master-week-col-day">{date.getDate()}</span>
+                  )}
+                  {canCreate && (
+                    <button
+                      type="button"
+                      className="master-day-add master-week-add"
+                      title={`Add content on ${key}`}
+                      aria-label={`Add content on ${key}`}
+                      onClick={() => {
+                        setCreateDate(key);
+                        setShowCreate(true);
+                      }}
+                    >
+                      <Plus size={12} />
+                    </button>
+                  )}
+                </header>
+                <div className="master-week-col-body">
+                  {dayAllItems.map(({ item, deadlineOnly }) => (
+                    <WeekEventPill
+                      key={`${deadlineOnly ? 'due' : 'date'}-${item.id}`}
+                      item={item}
+                      deadlineOnly={deadlineOnly}
+                      onOpen={openItem}
+                    />
                   ))}
-                  {!contentItems.length && !dueItems.length && (
-                    <p className="master-agenda-empty">No scheduled content</p>
+                  {dayAllItems.length > 1 && (
+                    <div className="master-calendar-day-foot">
+                      <button
+                        type="button"
+                        className="master-more-link"
+                        onClick={() => setMoreDate(key)}
+                      >
+                        View all ({dayAllItems.length})
+                      </button>
+                    </div>
                   )}
                 </div>
-              </article>
+              </div>
             );
           })}
         </section>
       )}
+
+      {!loading && view === 'day' && (() => {
+        const dayDate = activeDays[0];
+        const key = dateKey(dayDate);
+        const isTodayCell = key === today();
+        const { contentItems, dueItems } = renderDayEvents(dayDate);
+        const dayRows = [
+          ...contentItems.map((item) => ({ item, deadlineOnly: false })),
+          ...dueItems.map((item) => ({ item, deadlineOnly: true })),
+        ].sort((a, b) => (a.item.publishingTime || '99:99').localeCompare(b.item.publishingTime || '99:99'));
+
+        return (
+          <section
+            className={`master-day-board${isTodayCell ? ' is-today' : ''}`}
+            aria-label={titleForPeriod()}
+          >
+            <header className="master-day-board-head">
+              <div className="master-day-board-title">
+                <span className="master-day-badge">
+                  <small>{dayDate.toLocaleDateString(undefined, { weekday: 'short' })}</small>
+                  <strong>{dayDate.getDate()}</strong>
+                </span>
+                <div>
+                  <h2>
+                    {dayDate.toLocaleDateString(undefined, {
+                      weekday: 'long',
+                      month: 'long',
+                      day: 'numeric',
+                      year: 'numeric',
+                    })}
+                    {isTodayCell && <span className="master-day-today-tag">Today</span>}
+                  </h2>
+                  <p>
+                    {dayRows.length
+                      ? `${contentItems.length} scheduled${dueItems.length ? ` · ${dueItems.length} due` : ''}`
+                      : 'Nothing scheduled yet'}
+                  </p>
+                </div>
+              </div>
+              {canCreate && (
+                <button
+                  type="button"
+                  className="btn btn-sm master-create-button"
+                  onClick={() => {
+                    setCreateDate(key);
+                    setShowCreate(true);
+                  }}
+                >
+                  <Plus size={14} /> Add Content
+                </button>
+              )}
+            </header>
+
+            <div className="master-day-board-body">
+              {dayRows.length > 0 ? (
+                dayRows.map(({ item, deadlineOnly }) => {
+                  const tone = weekPillTone(item);
+                  const titleLabel = item.topic || [item.platform, item.contentType].filter(Boolean).join(' ') || 'Untitled content';
+                  return (
+                    <div
+                      key={`${deadlineOnly ? 'due' : 'date'}-${item.id}`}
+                      className="master-day-row"
+                    >
+                      <div className="master-day-time-col">
+                        {deadlineOnly ? (
+                          <span className="master-day-slot is-deadline">Due</span>
+                        ) : (
+                          <span className="master-day-slot">
+                            {item.publishingTime || 'All day'}
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        className={`master-day-card tone-${tone}${deadlineOnly ? ' is-deadline' : ''}`}
+                        onClick={() => openItem(item)}
+                      >
+                        <div className="master-day-card-top">
+                          <div className="master-day-card-heading">
+                            <PlatformBadge item={item} />
+                            <strong>{titleLabel}</strong>
+                          </div>
+                          <div className="master-day-card-badges">
+                            <StatusBadge>{productionLabel(item.status)}</StatusBadge>
+                            {item.approvalStatus && item.approvalStatus !== 'not_sent' && (
+                              <StatusBadge kind="approval">
+                                {approvalLabel(item.approvalStatus)}
+                              </StatusBadge>
+                            )}
+                            {item.publishingStatus && item.publishingStatus !== 'not_scheduled' && (
+                              <StatusBadge kind="publishing">
+                                {label(item.publishingStatus)}
+                              </StatusBadge>
+                            )}
+                            <span className="master-week-pill-dots" aria-hidden="true">
+                              <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
+                                <circle cx="12" cy="5.5" r="1.6" />
+                                <circle cx="12" cy="12" r="1.6" />
+                                <circle cx="12" cy="18.5" r="1.6" />
+                              </svg>
+                            </span>
+                          </div>
+                        </div>
+                        <div className="master-day-card-meta">
+                          <span>{item.clientName || 'No client'}</span>
+                          <span>{item.department || 'Unassigned'}</span>
+                          <span>{[item.platform, item.contentType].filter(Boolean).join(' · ') || 'Content'}</span>
+                          {item.campaign && <span>{item.campaign}</span>}
+                          <span>{item.assignedTo?.name || 'Unassigned'}</span>
+                          {item.dueDate && <span>Due {dateText(item.dueDate, { month: 'short', day: 'numeric' })}</span>}
+                        </div>
+                        {item.caption && (
+                          <p className="master-day-card-caption">{item.caption}</p>
+                        )}
+                      </button>
+                    </div>
+                  );
+                })
+              ) : (
+                <div className="master-day-empty">
+                  <CalendarDays size={26} aria-hidden="true" />
+                  <strong>No content scheduled for this day</strong>
+                  <span>Click Add Content to schedule a post, reel, or brief for {dateText(key)}.</span>
+                  {canCreate && (
+                    <button
+                      type="button"
+                      className="btn btn-sm master-create-button"
+                      onClick={() => {
+                        setCreateDate(key);
+                        setShowCreate(true);
+                      }}
+                    >
+                      <Plus size={14} /> Add Content
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </section>
+        );
+      })()}
 
       {!loading && view === 'table' && (
         <section className="card master-table-panel">

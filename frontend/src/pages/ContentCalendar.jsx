@@ -28,10 +28,7 @@ const FIELD_FOR_HEADER = {
   Topic: 'topic',
 };
 const API_FIELD_FOR_HEADER = {
-  'Content Date': 'contentDate',
-  Client: 'clientName',
-  Platform: 'platform',
-  Topic: 'topic',
+  'Content Date': 'contentDate', Client: 'clientName', Platform: 'platform', Topic: 'topic',
 };
 const keyFor = (id, header) => `${id}:${header}`;
 const newRequestId = () =>
@@ -252,16 +249,13 @@ export default function ContentCalendar() {
         createInFlight.current.add(id);
         try {
           const department = canonicalDepartmentName(user?.department?.name);
-          const created = await contentApi.create(
-            {
-              contentDate: changed.contentDate,
-              clientName: changed.clientName || undefined,
-              department: department || 'SMM',
-              platform: changed.platform,
-              topic: changed.topic,
-            },
-            row.createRequestId
-          );
+          const created = await contentApi.create({
+            contentDate: changed.contentDate,
+            clientName: changed.clientName || undefined,
+            department: department || 'SMM',
+            platform: changed.platform,
+            topic: changed.topic,
+          }, row.createRequestId);
           const saved = recordFromItem(created);
           setRows((old) =>
             old.map((candidate) =>
@@ -790,12 +784,7 @@ export default function ContentCalendar() {
                         if (event.target.closest('input')) return;
                         setSelectedCell({ id: row.id, header });
                         event.currentTarget.focus();
-                        if (
-                          editable &&
-                          state !== 'saving' &&
-                          state !== 'retrying'
-                        )
-                          setEditingCell({ id: row.id, header });
+                        if (editable && state !== 'saving' && state !== 'retrying') setEditingCell({ id: row.id, header });
                       }}
                       onKeyDown={(event) =>
                         onGridKeyDown(event, rowIndex, columnIndex, row, header)

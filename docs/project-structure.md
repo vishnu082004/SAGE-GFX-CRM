@@ -15,6 +15,7 @@ frontend/
 |   |   +-- communications/
 |   |   +-- content/
 |   |   +-- dashboard/
+|   |   +-- leads/
 |   |   +-- smm/
 |   +-- constants/            Shared labels and department definitions
 |   +-- context/              React providers for auth, theme, and notifications
